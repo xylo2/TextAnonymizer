@@ -1,0 +1,95 @@
+    def _record_vault(self, token: str, original_val: str, category: str) -> None:
+        """Enregistre une correspondance dans le coffre de réversibilité."""
+        if self.vault is not None and token and original_val:
+            self.vault.record_mapping(token, original_val, category)
+
+    def _mask_entity_value(
+        self, original_val: str, static_tag: str, prefix: str, category: str
+    ) -> str:
+        """Retourne un jeton numéroté ou statique selon la configuration."""
+        clean_orig: str = original_val.strip()
+        if self.vault is not None and self.config.numbered_placeholders:
+            return self.vault.get_or_create_numbered_token(
+                prefix, clean_orig, category
+            )
+        self._record_vault(static_tag, clean_orig, category)
+        return static_tag
+
+    def _sub_regex_tracked(
+        self,
+        rx: Pattern[str],
+        text: str,
+        static_tag: str,
+        prefix: str,
+        category: str,
+        stat_key: str,
+    ) -> str:
+        """Applique une regex, incrémente les statistiques et nourrit le coffre."""
+        def _repl(m: re.Match) -> str:
+            self._bump_stat(stat_key)
+            return self._mask_entity_value(
+                m.group(0), static_tag, prefix, category
+            )
+
+        return rx.sub(_repl, text)
+
+    def get_or_create_token(self, raw_val: str, prefix: str) -> str:
+        """Génère ou réutilise un jeton déterministe EMAIL_XXX ou TEL_XXX."""
+        norm: str = (
+            normalize_any_phone(raw_val)
+            if prefix == "TEL"
+            else normalize_identifier(raw_val)
+        ) or raw_val.strip().lower()
+        key: str = f"{prefix}:{norm}"
+        if key in self.dynamic_tokens:
+            tok_existing: str = self.dynamic_tokens[key]
+            self._record_vault(tok_existing, raw_val.strip(), "Coordonnée")
+            return tok_existing
+        if prefix == "EMAIL":
+            token: str = f"EMAIL_{self.email_counter:03d}"
+            self.email_counter += 1
+        else:
+            token = f"TEL_{self.phone_counter:03d}"
+            self.phone_counter += 1
+        self.dynamic_tokens[key] = token
+        self._record_vault(token, raw_val.strip(), "Coordonnée")
+        return token
+
+    def compile_patterns(self) -> None:
+        """Compile les motifs regex d'identités, titres et localités."""
+        self.fast_replacer_map = {}
+        raw_targets: List[str] = []
+        for target, alias in self.rules.keyword_to_alias.items():
+            clean_t: str = target.strip()
+            norm_t: str = normalize_word(clean_t)
+            if len(norm_t) <= 2 or norm_t.upper() in self.SAFE_UPPER_WORDS:
+                continue
+            self.fast_replacer_map[norm_t] = alias
+            raw_targets.append(clean_t)
+        if raw_targets:
+            sorted_t: List[str] = sorted(
+                set(raw_targets), key=lambda s: (-len(s), s.lower())
+            )
+            self.fast_replacer_regex = re.compile(
+                rf"(?<![A-Za-zÀ-ÿ0-9])"
+                rf"(?:{'|'.join(re.escape(t) for t in sorted_t)})"
+                rf"(?![A-Za-zÀ-ÿ0-9])",
+                re.IGNORECASE,
+            )
+        if self.config.masked_birth_dates:
+            self.config.custom_birth_date_pattern = (
+                AnonymizerConfig._compile_custom_dates_pattern(
+                    self.config.masked_birth_dates
+                )
+            )
+        if self.config.masked_locations:
+            locs: List[str] = sorted(
+                self.config.masked_locations, key=lambda s: (-len(s), s)
+            )
+            self.locations_regex = re.compile(
+                rf"(?<![A-Za-zÀ-ÿ0-9])"
+                rf"(?:{'|'.join(re.escape(w) for w in locs)})"
+                rf"(?![A-Za-zÀ-ÿ0-9])",
+                re.IGNORECASE,
+            )
+        self.regex_compiled = True

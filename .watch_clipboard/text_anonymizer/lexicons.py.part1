@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Listes lexicales de mots courants et stopwords pour masquage et audit."""
+
+from typing import FrozenSet
+
+
+class MaskerLexicons:
+    """Dictionnaires de protection contre les faux positifs de masquage."""
+
+    SAFE_UPPER_WORDS: FrozenSet[str] = frozenset({
+        "LE", "LA", "LES", "UN", "UNE", "DES", "DU", "AU", "AUX", "DE",
+        "DANS", "SUR", "SOUS", "PAR", "POUR", "AVEC", "SANS", "CHEZ",
+        "VERS", "ENTRE", "EST", "SONT", "ET", "OU", "MAIS", "DONC", "OR",
+        "NI", "CAR", "QUE", "QUI", "QUOI", "DONT", "CE", "CET", "CETTE",
+        "CES", "MON", "TON", "SON", "NOTRE", "VOTRE", "LEUR", "JE", "TU",
+        "IL", "ELLE", "NOUS", "VOUS", "ILS", "ELLES", "ON", "NE", "PAS",
+        "PLUS", "TRES", "BIEN", "MAL", "TOUT", "TOUS", "TOUTE", "TOUTES",
+        "AUCUN", "CHAQUE", "AUTRE", "MEME", "TEL", "QUEL", "QUELLE",
+        "VOIR", "FAIRE", "DIRE", "ALLER", "AVOIR", "ETRE", "POUVOIR",
+        "VOULOIR", "DEVOIR", "SAVOIR", "FALLOIR", "VALOIR", "PRENDRE",
+        "DATE", "OBJET", "SUJET", "PIECE", "JOINTE", "PJ", "URGENT",
+        "IMPORTANT", "NOTE", "NOTES", "AVIS", "RAPPORT", "BILAN", "COMPTE",
+        "RENDU", "SYNTHESE", "RESUME", "CONCLUSION", "SUITE", "FIN",
+        "DEBUT", "TOTAL", "HORS", "TAXE", "TTC", "TVA", "HT", "EURO",
+        "EUROS", "LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI",
+        "SAMEDI", "DIMANCHE", "JANVIER", "FEVRIER", "MARS", "AVRIL", "MAI",
+        "JUIN", "JUILLET", "AOUT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE",
+        "DECEMBRE", "NORD", "SUD", "EST", "OUEST", "CENTRE", "FRANCE",
+        "PARIS", "LYON", "MARSEILLE", "BORDEAUX", "LILLE", "NANTES",
+        "TOULOUSE", "STRASBOURG", "RENNES", "CAEN", "ROUEN", "HAVRE",
+        "TEL", "FAX", "GSM", "PORT", "MAIL", "EMAIL", "WEB", "SITE",
+        "HTTP", "HTTPS", "WWW", "COM", "ORG", "NET", "FR", "EU", "PDF",
+        "DOC", "DOCX", "XLS", "XLSX", "PPT", "PPTX", "TXT", "JPG", "JPEG",
+        "PNG", "GIF", "MP3", "MP4", "WAV", "AVI", "ZIP", "RAR", "7Z",
+        "TAR", "GZ", "ISO", "EXE", "DLL", "OK", "OUI", "NON", "SI",
+        "BONJOUR", "BONSOIR", "SALUT", "MERCI", "CORDIALEMENT",
+        "SINCEREMENT", "AMICALEMENT", "BISOUS", "RAS", "NC", "ND", "NR",
+        "NA", "NB", "PS", "PPS", "REF", "NO", "NUM", "CODE", "ID", "IBAN",
+        "BIC", "RIB", "NIR", "SS", "SECU", "CAF", "CPAM", "MSA", "ARS",
+        "MDPH",
+    })

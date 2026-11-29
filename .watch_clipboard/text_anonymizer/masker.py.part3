@@ -1,0 +1,105 @@
+    def _replace_fast_target(self, match: re.Match) -> str:
+        """Remplace une cible explicite par son alias et l'inscrit au coffre."""
+        raw: str = match.group(0)
+        key: str = normalize_word(raw)
+        if key in self.fast_replacer_map:
+            self._bump_stat("noms_masques")
+            alias_v: str = self.fast_replacer_map[key]
+            self._record_vault(alias_v, raw.strip(), "Identité / Règle")
+            return alias_v
+        return raw
+
+    def _replace_location_match(self, match: re.Match) -> str:
+        """Masque une commune connue en respectant la casse des homonymes."""
+        raw: str = match.group(0)
+        if (
+            normalize_word(raw) in self.CASE_SENSITIVE_LOCATIONS
+            and not raw[:1].isupper()
+        ):
+            return raw
+        self._bump_stat("lieux_dates_masques")
+        return self._mask_entity_value(raw, "[LIEU_MASQUE]", "LIEU", "Lieu")
+
+    def _replace_email_with_alias(self, match: re.Match) -> str:
+        """Remplace une adresse e-mail par son alias ou EMAIL_XXX."""
+        rm: str = match.group(0)
+        self._bump_stat("coordonnees_masquees")
+        av: str = (
+            self.rules.email_to_alias.get(normalize_identifier(rm))
+            or self.get_or_create_token(rm, "EMAIL")
+        )
+        self._record_vault(av, rm.strip(), "E-mail")
+        return av
+
+    def _replace_phone_with_alias(self, match: re.Match) -> str:
+        """Remplace un téléphone par son alias ou TEL_XXX."""
+        rt: str = match.group(0)
+        nt: str = normalize_any_phone(rt)
+        self._bump_stat("coordonnees_masquees")
+        av: str = (
+            self.rules.target_phones.get(nt)
+            if (nt and nt in self.rules.target_phones)
+            else self.get_or_create_token(rt, "TEL")
+        )
+        self._record_vault(av, rt.strip(), "Téléphone")
+        return av
+
+    def anonymize_text(
+        self, text: str, stats_collector: Optional[Dict[str, int]] = None
+    ) -> str:
+        """Exécute la chaîne complète de masquage contextuel sur un texte."""
+        if not text:
+            return text
+        if not self.regex_compiled:
+            self.compile_patterns()
+        prev_stats = getattr(self._stats_local, "active", None)
+        self._stats_local.active = stats_collector
+        try:
+            res: str = text
+            if self.manual_only:
+                return (
+                    self.fast_replacer_regex.sub(self._replace_fast_target, res)
+                    if self.fast_replacer_regex
+                    else res
+                )
+            if self.config.custom_birth_date_pattern:
+                res = self._sub_regex_tracked(
+                    self.config.custom_birth_date_pattern,
+                    res, "[DATE_MASQUEE]", "DATE", "Date",
+                    "lieux_dates_masques",
+                )
+            if self.fast_replacer_regex:
+                res = self.fast_replacer_regex.sub(
+                    self._replace_fast_target, res
+                )
+            if self.config.mask_ssn:
+                res = self._sub_regex_tracked(
+                    DocumentTextUtils.REGEX_SSN,
+                    res, "[NUM_SECU_MASQUE]", "NUM_SECU",
+                    "Identifiant", "identifiants_masques",
+                )
+            if self.config.mask_addresses:
+                res = self._sub_regex_tracked(
+                    DocumentTextUtils.REGEX_STREET_ADDRESS,
+                    res, "[ADRESSE_MASQUEE]", "ADRESSE",
+                    "Adresse", "lieux_dates_masques",
+                )
+            if self.locations_regex:
+                res = self.locations_regex.sub(
+                    self._replace_location_match, res
+                )
+            if self.config.mask_urls:
+                res = self._sub_regex_tracked(
+                    DocumentTextUtils.REGEX_URL,
+                    res, "[URL_MASQUEE]", "URL",
+                    "URL", "coordonnees_masquees",
+                )
+            res = DocumentTextUtils.REGEX_EMAIL.sub(
+                self._replace_email_with_alias, res
+            )
+            res = DocumentTextUtils.REGEX_PHONE.sub(
+                self._replace_phone_with_alias, res
+            )
+            return res
+        finally:
+            self._stats_local.active = prev_stats

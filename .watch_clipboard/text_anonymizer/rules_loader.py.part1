@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Utilisateur_A
+"""Charge et fusionne les règles d'anonymisation (contacts, chats, manuelles)."""
+
+import os
+import re
+from typing import Any, Dict, List, Set
+from text_anonymizer.text_ops import (
+    normalize_any_phone,
+    normalize_identifier,
+    normalize_word,
+)
+
+
+class ContactRulesLoader:
+    """Gestionnaire des règles de substitution et noms de famille sûrs."""
+
+    COMMON_WORD_COLLISIONS: Set[str] = {
+        "la", "le", "les", "un", "une", "des", "du", "de", "au", "aux",
+        "ce", "cet", "cette", "ces", "mon", "ton", "son", "ma", "ta", "sa",
+        "je", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles",
+        "paris", "lyon", "marseille", "lille", "nantes", "bordeaux",
+        "toulouse", "rennes", "nice", "strasbourg", "montpellier",
+        "france", "europe", "lundi", "mardi", "mercredi", "jeudi",
+        "vendredi", "samedi", "dimanche", "janvier", "fevrier", "mars",
+        "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre",
+        "novembre", "decembre", "saint", "sainte", "rue", "avenue",
+        "boulevard", "place", "route", "chemin", "mairie", "ecole",
+        "hopital", "clinique", "centre", "service", "dossier", "document",
+    }
+
+    def __init__(self, config: Any, manual_only: bool = False) -> None:
+        """Initialise les index de règles d'anonymisation."""
+        self.config: Any = config
+        self.manual_only: bool = manual_only
+        self.email_to_alias: Dict[str, str] = {}
+        self.target_phones: Dict[str, str] = {}
+        self.keyword_to_alias: Dict[str, str] = {}
+        self.manual_keywords: Set[str] = set()
+        self.extra_sensitive_dates: Set[str] = set()
+        self.auto_surnames: Dict[str, str] = {}
+        self.auto_first_names: Set[str] = set()
+        self.last_name_to_aliases: Dict[str, Set[str]] = {}
+        self.last_name_display: Dict[str, str] = {}
+        self.learned_first_names: Set[str] = set()
+        self.full_targets: Set[str] = set()
+        self.alias_words: Set[str] = {
+            "contact", "mail", "tel", "sms", "chat", "pseudo", "email",
+        }
