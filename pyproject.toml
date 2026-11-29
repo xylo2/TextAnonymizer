@@ -17,3 +17,12 @@ include = ["text_anonymizer*"]
 
 [tool.setuptools.package-data]
 text_anonymizer = ["data/*.txt"]
+
+[tool.coverage.run]
+source = ["text_anonymizer"]
+omit = ["*/__init__.py", "*/tests/*"]
+
+[tool.coverage.report]
+fail_under = 85.0
+show_missing = true
+skip_empty = true

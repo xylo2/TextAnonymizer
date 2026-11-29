@@ -6,22 +6,26 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v7
 
-      - name: Configurer Python 3.11
+      - name: Configurer Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
 
       - name: Installer le paquet et coverage
         run: |
@@ -31,5 +35,7 @@ jobs:
       - name: Vérifier les règles de qualité du code
         run: python tools/check_code_rules.py
 
-      - name: Lancer les tests et vérifier la couverture
-        run: python tools/run_tests_clip.py --report-file ci_report.txt --coverage-file ci_coverage.txt
+      - name: Lancer les tests et vérifier la couverture (>= 85 %)
+        run: |
+          python tools/run_tests_clip.py --report-file ci_report.txt --coverage-file ci_coverage.txt
+          coverage report --fail-under=85

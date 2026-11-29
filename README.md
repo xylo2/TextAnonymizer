@@ -1,5 +1,7 @@
 # TextAnonymizer (`text_anonymizer`)
 
+[![Tests Ubuntu & Windows](https://github.com/xylo2/TextAnonymizer/actions/workflows/ci.yml/badge.svg)](https://github.com/xylo2/TextAnonymizer/actions/workflows/ci.yml)
+
 Librairie Python **100 % locale, hors-ligne et sans dépendance externe** (stdlib pure)
 dédiée au masquage contextuel des données personnelles (identités, téléphones,
 e-mails, NIR, adresses, dates sensibles, URLs) et à leur réversibilité sécurisée via
@@ -42,7 +44,10 @@ restored = engine.deanonymize(masked)
 
 ---
 
-## Architecture du paquet
+## Architecture & Documentation d'interface
+
+Consultez **[docs/TEXT_ANONYMIZER_INTERFACE.md](docs/TEXT_ANONYMIZER_INTERFACE.md)**
+pour la spécification complète des signatures, paramètres et contrats de sortie.
 
 * `text_anonymizer/engine.py` : façade haut niveau `TextAnonymizer`.
 * `text_anonymizer/config.py` : configuration `AnonymizerConfig` et dates personnalisées.
@@ -50,3 +55,11 @@ restored = engine.deanonymize(masked)
 * `text_anonymizer/rules_loader.py` : chargement des règles `ContactRulesLoader`.
 * `text_anonymizer/deanon_vault.py` : coffre de réversibilité `DeanonVaultManager`.
 * `text_anonymizer/deanonymizer.py` : restitution par sentinelles `DocumentDeanonymizer`.
+
+---
+
+## Tests unitaires & couverture (>= 85 %)
+
+```bash
+python tools/run_tests_clip.py
+coverage report --fail-under=85
