@@ -10,11 +10,13 @@ from text_anonymizer.deanon_vault import DeanonVaultManager
 from text_anonymizer.deanonymizer import DocumentDeanonymizer
 from text_anonymizer.engine import TextAnonymizer
 from text_anonymizer.masker import SensitiveTextMasker
+from text_anonymizer.ner_detector import ContextualIdentityDetector
 from text_anonymizer.rules_loader import ContactRulesLoader
 
 __all__ = [
     "AnonymizerConfig",
     "ContactRulesLoader",
+    "ContextualIdentityDetector",
     "DeanonVaultManager",
     "DocumentDeanonymizer",
     "SensitiveTextMasker",

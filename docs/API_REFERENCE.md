@@ -18,16 +18,16 @@ moteur multi-passes et coffre de réversibilité.
   collision en cascade grâce aux sentinelles nulles.
 * `save_vault() -> None` : persiste le coffre JSON de façon atomique sur disque.
 
-## 2. `AnonymizerConfig` (`text_anonymizer.config`)
+## 2. `ContextualIdentityDetector` (`text_anonymizer.ner_detector`)
 
-* `numbered_placeholders: bool` (défaut `False`) : jetons numérotés vs statiques.
-* `mask_ssn: bool`, `mask_addresses: bool`, `mask_urls: bool` : activation par catégorie.
-* `masked_birth_dates: List[str]` : dates cibles (`JJ/MM/AAAA` ou `AAAA-MM-JJ`).
-* `extra_locations: List[str]` : communes supplémentaires à masquer.
+* Détecte et masque automatiquement sans règles préalables :
+  * Les civilités suivies d'un nom (`M. Dupont`, `Mme Claire Martin`, `Dr Lefebvre`).
+  * Les paires `Prénom Nom` et `NOM Prénom` basées sur `known_first_names`, en
+    ignorant les collisions lexicales (`surname_collisions`) et mots-outils.
 
-## 3. `DeanonVaultManager` & `DocumentDeanonymizer`
+## 3. `AnonymizerConfig` & `DeanonVaultManager`
 
-* `DeanonVaultManager(vault_path="")` : index bidirectionnel `{jeton -> variantes}`
-  trié par fréquence décroissante (`get_all_ranked_entries()`).
-* `DocumentDeanonymizer.apply_replacements_to_text(text, proposals)` : substitution
-  atomique par sentinelles `\x00DEANON_SLOT_N\x00` triée par longueur décroissante.
+* `AnonymizerConfig` : `numbered_placeholders`, `mask_ssn`, `mask_addresses`,
+  `mask_urls`, `masked_birth_dates`, `extra_locations`, `known_first_names`.
+* `DeanonVaultManager(vault_path="")` & `DocumentDeanonymizer` : index bidirectionnel
+  `{jeton -> variantes}` et restitution atomique par sentinelles `\x00DEANON_SLOT_N\x00`.

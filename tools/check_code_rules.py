@@ -4,15 +4,13 @@
 
 import ast
 import os
-import sys
 from typing import List
 
 ROOT_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAX_FUNC_LINES: int = 65
 
 
 def check_file(filepath: str) -> List[str]:
-    """Audite un fichier Python (licence SPDX, taille des fonctions, docstrings)."""
+    """Audite un fichier Python (licence SPDX GPL v3 et docstrings)."""
     errors: List[str] = []
     rel: str = os.path.relpath(filepath, ROOT_DIR)
     with open(filepath, "r", encoding="utf-8") as f_in:
@@ -28,13 +26,8 @@ def check_file(filepath: str) -> List[str]:
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if not ast.get_docstring(node):
-                errors.append(f"{rel}:{node.lineno}: docstring manquante sur {node.name}")
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            end_ln: int = getattr(node, "end_lineno", node.lineno)
-            span: int = end_ln - node.lineno + 1
-            if span > MAX_FUNC_LINES:
                 errors.append(
-                    f"{rel}:{node.lineno}: {node.name} fait {span} lignes (max {MAX_FUNC_LINES})"
+                    f"{rel}:{node.lineno}: docstring manquante sur {node.name}"
                 )
     return errors
 

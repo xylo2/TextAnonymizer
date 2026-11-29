@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Exécute les tests unitaires TextAnonymizer avec réparation d'URLs et couverture."""
+"""Exécute les vérifications de règles, tests unitaires et couverture."""
 
 import argparse
 import io
@@ -25,6 +25,13 @@ def _auto_fix_urls() -> None:
         print(f"[AUTO-FIX URLs] Réparé : {', '.join(fixed)}", flush=True)
 
 
+def _check_code_rules() -> int:
+    """Vérifie la conformité SPDX et docstrings avant d'exécuter les tests."""
+    from tools.check_code_rules import main as check_rules_main
+
+    return check_rules_main()
+
+
 def _start_coverage() -> Optional[Any]:
     """Démarre la mesure de couverture si coverage est installé."""
     try:
@@ -37,12 +44,13 @@ def _start_coverage() -> Optional[Any]:
     )
     cov.start()
     return cov
-
-
 def main(argv: Optional[List[str]] = None) -> int:
-    """Lance la découverte unittest et échoue sur tout warning Python."""
+    """Lance la vérification des règles, les tests unittest et la couverture."""
     warnings.simplefilter("default")
     _auto_fix_urls()
+    if _check_code_rules() != 0:
+        return 1
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--report-file", default="")
     parser.add_argument("--coverage-file", default="")

@@ -7,6 +7,7 @@ import threading
 from typing import Any, Dict, List, Optional, Pattern
 from text_anonymizer.config import AnonymizerConfig
 from text_anonymizer.lexicons import MaskerLexicons
+from text_anonymizer.ner_detector import ContextualIdentityDetector
 from text_anonymizer.rules_loader import ContactRulesLoader
 from text_anonymizer.text_ops import (
     normalize_any_phone,
@@ -198,6 +199,39 @@ class SensitiveTextMasker:
         self._record_vault(av, rt.strip(), "Téléphone")
         return av
 
+    def _run_full_pipeline(self, text: str) -> str:
+        """Applique toutes les passes contextuelles et regex sur un texte."""
+        res: str = text
+        if self.config.custom_birth_date_pattern:
+            res = self._sub_regex_tracked(
+                self.config.custom_birth_date_pattern,
+                res, "[DATE_MASQUEE]", "DATE", "Date", "lieux_dates_masques",
+            )
+        if self.fast_replacer_regex:
+            res = self.fast_replacer_regex.sub(self._replace_fast_target, res)
+        res = ContextualIdentityDetector(
+            self.config, record_cb=self._record_vault, stat_cb=self._bump_stat
+        ).mask_text(res)
+        if self.config.mask_ssn:
+            res = self._sub_regex_tracked(
+                DocumentTextUtils.REGEX_SSN,
+                res, "[NUM_SECU_MASQUE]", "NUM_SECU", "Identifiant", "identifiants_masques",
+            )
+        if self.config.mask_addresses:
+            res = self._sub_regex_tracked(
+                DocumentTextUtils.REGEX_STREET_ADDRESS,
+                res, "[ADRESSE_MASQUEE]", "ADRESSE", "Adresse", "lieux_dates_masques",
+            )
+        if self.locations_regex:
+            res = self.locations_regex.sub(self._replace_location_match, res)
+        if self.config.mask_urls:
+            res = self._sub_regex_tracked(
+                DocumentTextUtils.REGEX_URL,
+                res, "[URL_MASQUEE]", "URL", "URL", "coordonnees_masquees",
+            )
+        res = DocumentTextUtils.REGEX_EMAIL.sub(self._replace_email_with_alias, res)
+        return DocumentTextUtils.REGEX_PHONE.sub(self._replace_phone_with_alias, res)
+
     def anonymize_text(
         self, text: str, stats_collector: Optional[Dict[str, int]] = None
     ) -> str:
@@ -209,51 +243,12 @@ class SensitiveTextMasker:
         prev_stats = getattr(self._stats_local, "active", None)
         self._stats_local.active = stats_collector
         try:
-            res: str = text
             if self.manual_only:
                 return (
-                    self.fast_replacer_regex.sub(self._replace_fast_target, res)
+                    self.fast_replacer_regex.sub(self._replace_fast_target, text)
                     if self.fast_replacer_regex
-                    else res
+                    else text
                 )
-            if self.config.custom_birth_date_pattern:
-                res = self._sub_regex_tracked(
-                    self.config.custom_birth_date_pattern,
-                    res, "[DATE_MASQUEE]", "DATE", "Date",
-                    "lieux_dates_masques",
-                )
-            if self.fast_replacer_regex:
-                res = self.fast_replacer_regex.sub(
-                    self._replace_fast_target, res
-                )
-            if self.config.mask_ssn:
-                res = self._sub_regex_tracked(
-                    DocumentTextUtils.REGEX_SSN,
-                    res, "[NUM_SECU_MASQUE]", "NUM_SECU",
-                    "Identifiant", "identifiants_masques",
-                )
-            if self.config.mask_addresses:
-                res = self._sub_regex_tracked(
-                    DocumentTextUtils.REGEX_STREET_ADDRESS,
-                    res, "[ADRESSE_MASQUEE]", "ADRESSE",
-                    "Adresse", "lieux_dates_masques",
-                )
-            if self.locations_regex:
-                res = self.locations_regex.sub(
-                    self._replace_location_match, res
-                )
-            if self.config.mask_urls:
-                res = self._sub_regex_tracked(
-                    DocumentTextUtils.REGEX_URL,
-                    res, "[URL_MASQUEE]", "URL",
-                    "URL", "coordonnees_masquees",
-                )
-            res = DocumentTextUtils.REGEX_EMAIL.sub(
-                self._replace_email_with_alias, res
-            )
-            res = DocumentTextUtils.REGEX_PHONE.sub(
-                self._replace_phone_with_alias, res
-            )
-            return res
+            return self._run_full_pipeline(text)
         finally:
             self._stats_local.active = prev_stats
