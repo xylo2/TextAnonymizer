@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Exécute les tests unitaires TextAnonymizer avec mesure de couverture."""
+"""Exécute les tests unitaires TextAnonymizer avec réparation d'URLs et couverture."""
 
 import argparse
 import io
@@ -13,6 +13,16 @@ from typing import Any, List, Optional
 ROOT_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
+
+
+def _auto_fix_urls() -> None:
+    """Répare automatiquement les URLs dans README.md et nettoie les temporaires."""
+    from tools.fix_docs_and_urls import cleanup_temp_files, fix_readme_urls
+
+    fixed: List[str] = fix_readme_urls(ROOT_DIR)
+    cleanup_temp_files(ROOT_DIR)
+    if fixed:
+        print(f"[AUTO-FIX URLs] Réparé : {', '.join(fixed)}", flush=True)
 
 
 def _start_coverage() -> Optional[Any]:
@@ -31,6 +41,8 @@ def _start_coverage() -> Optional[Any]:
 
 def main(argv: Optional[List[str]] = None) -> int:
     """Lance la découverte unittest et échoue sur tout warning Python."""
+    warnings.simplefilter("default")
+    _auto_fix_urls()
     parser = argparse.ArgumentParser()
     parser.add_argument("--report-file", default="")
     parser.add_argument("--coverage-file", default="")

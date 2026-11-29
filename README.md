@@ -12,7 +12,7 @@ Distribué sous licence libre **GNU GPL v3**.
 ## Installation
 
 ```bash
-pip install git+https://github.com
+pip install git+https://github.com/xylo2/TextAnonymizer.git
 ```
 
 ---
