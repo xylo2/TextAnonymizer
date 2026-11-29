@@ -14,7 +14,8 @@ dist/
 .coverage.*
 htmlcov/
 
-# IDE & système
+# Outils locaux, IDE & système
+.watch_clipboard/
 .idea/
 .vscode/
 .DS_Store

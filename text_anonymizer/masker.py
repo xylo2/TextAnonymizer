@@ -84,6 +84,7 @@ class SensitiveTextMasker:
     ) -> str:
         """Applique une regex, incrémente les statistiques et nourrit le coffre."""
         def _repl(m: re.Match) -> str:
+            """Remplace une correspondance regex et incrémente le compteur."""
             self._bump_stat(stat_key)
             return self._mask_entity_value(
                 m.group(0), static_tag, prefix, category
