@@ -2,17 +2,12 @@
 # Copyright (C) 2026 Utilisateur_A
 """Utilitaires autonomes de normalisation, regex sensibles et écriture atomique."""
 
-import os
 import re
-import stat
-import tempfile
-import time
-from typing import Dict, List, Set, Tuple
-import unicodedata
+from typing import Dict, List, Set
 
 
 class DocumentTextUtils:
-    """Primitives de normalisation linguistique, regex et écriture atomique."""
+    """Primitives de normalisation linguistique, tolérance OCR et regex."""
 
     MOJIBAKE_MAP: Dict[str, str] = {
         "Ã©": "é", "Ã¨": "è", "Ãª": "ê", "Ã«": "ë",
@@ -112,22 +107,22 @@ class DocumentTextUtils:
     )
     REGEX_GLUED_PERSON_BIRTH_DATE = re.compile(
         r"(?i)((?:datedenaiss|ddn|n[ée]e?\s*le|naissance)\s*[:\-]?\s*)"
-        r"(?:(?:0?[1-9]|\d|3)(?:0?[1-9]|1[0-2])(?:19|20)\d{2}|"
-        r"(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0?[1-9]|\d|3))\b"
+        r"(?:(?:0?[1-9]|[12]\d|3[01])(?:0?[1-9]|1[0-2])(?:19|20)\d{2}|"
+        r"(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0?[1-9]|[12]\d|3[01]))\b"
     )
     REGEX_BIRTH_DATE = re.compile(
         r"(?i)(n[ée]e?\s*le\s*|date\s*de\s*naissance\s*[:\-]?\s*|ddn\s*[:\-]?\s*|"
         r"born\s+on\s+|date\s+of\s+birth\s*[:\-]?\s*|nascid[oa]\s+em\s+|"
         r"data\s+de\s+nascimento\s*[:\-]?\s*)"
-        r"(?:(?:0?[1-9]|\d|3)[/.\-](?:0?[1-9]|1[0-2])[/.\-]|"
-        r"(?:0?[1-9]|\d|3)(?:er)?\s+"
+        r"(?:(?:0?[1-9]|[12]\d|3[01])[/.\-](?:0?[1-9]|1[0-2])[/.\-]|"
+        r"(?:0?[1-9]|[12]\d|3[01])(?:er)?\s+"
         r"(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|"
         r"septembre|octobre|novembre|d[ée]cembre)\s+)((?:19|20)\d{2})"
     )
     REGEX_ID_DOC_DATES = re.compile(
         r"(?i)((?:d[ée]livr[ée]e?\s+le|valable\s+jusqu['’]au|"
         r"expir(?:e|ation)\s+le)\s*[:\-]?\s*)"
-        r"(?:0?[1-9]|\d|3)[/.\-](?:0?[1-9]|1[0-2])[/.\-](?:19|20)\d{2}\b"
+        r"(?:0?[1-9]|[12]\d|3[01])[/.\-](?:0?[1-9]|1[0-2])[/.\-](?:19|20)\d{2}\b"
     )
     REGEX_STREET_ADDRESS = re.compile(
         r"(?:\b\d{1,4}(?:\s*(?:bis|ter|quater|[A-Za-z]))?\s*,?\s*"
@@ -163,11 +158,61 @@ class DocumentTextUtils:
         r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]+)){1,5}\b"
     )
 
+    @classmethod
+    def repair_mojibake(cls, text: str) -> str:
+        """Corrige les séquences UTF-8/Latin-1 mal encodées."""
+        if not text or not any(marker in text for marker in ("Ã", "â€", "Å", "Â ")):
+            return text
+        res: str = text
+        for broken, fixed in cls.MOJIBAKE_MAP.items():
+            if broken in res:
+                res = res.replace(broken, fixed)
+        return res
 
-from text_anonymizer import text_ops as _ops  # noqa: E402
+    @classmethod
+    def char_to_ocr_regex(cls, ch: str) -> str:
+        """Convertit un caractère en motif regex tolérant les confusions OCR."""
+        if ch in {" ", "-", "'", "\u2019", "_"}:
+            return r"[\s\-'\u2019_]*"
+        low: str = ch.lower()
+        return cls.OCR_CHAR_CLASSES.get(low, re.escape(ch))
 
-DocumentTextUtils.normalize_word = staticmethod(_ops.normalize_word)  # type: ignore[attr-defined]
-DocumentTextUtils.normalize_identifier = staticmethod(_ops.normalize_identifier)  # type: ignore[attr-defined]
-DocumentTextUtils.normalize_fr_phone = staticmethod(_ops.normalize_fr_phone)  # type: ignore[attr-defined]
-DocumentTextUtils.normalize_any_phone = staticmethod(_ops.normalize_any_phone)  # type: ignore[attr-defined]
-DocumentTextUtils.atomic_write_text = staticmethod(_ops.atomic_write_text)  # type: ignore[attr-defined]
+    @classmethod
+    def build_ocr_tolerant_trie_regex(cls, words: List[str]) -> str:
+        """Construit un automate regex Trie tolérant aux erreurs OCR."""
+        trie: Dict[str, Dict] = {}
+        for w in words:
+            norm: str = normalize_word(w)
+            if not norm:
+                continue
+            node: Dict = trie
+            for ch in norm:
+                node = node.setdefault(ch, {})
+            node["__END__"] = True
+
+        def _render(node: Dict) -> str:
+            """Sérialise récursivement un nœud Trie en motif regex."""
+            has_end: bool = "__END__" in node
+            keys: List[str] = sorted(k for k in node if k != "__END__")
+            if not keys:
+                return ""
+            branches: List[str] = [f"{cls.char_to_ocr_regex(k)}{_render(node[k])}" for k in keys]
+            body: str = next(iter(branches)) if len(branches) == 1 else f"(?:{'|'.join(branches)})"
+            return f"(?:{body})?" if has_end else body
+
+        return _render(trie)
+
+
+from text_anonymizer.text_ops import (  # noqa: E402
+    atomic_write_text,
+    normalize_any_phone,
+    normalize_fr_phone,
+    normalize_identifier,
+    normalize_word,
+)
+
+DocumentTextUtils.normalize_word = staticmethod(normalize_word)  # type: ignore[attr-defined]
+DocumentTextUtils.normalize_identifier = staticmethod(normalize_identifier)  # type: ignore[attr-defined]
+DocumentTextUtils.normalize_fr_phone = staticmethod(normalize_fr_phone)  # type: ignore[attr-defined]
+DocumentTextUtils.normalize_any_phone = staticmethod(normalize_any_phone)  # type: ignore[attr-defined]
+DocumentTextUtils.atomic_write_text = staticmethod(atomic_write_text)  # type: ignore[attr-defined]

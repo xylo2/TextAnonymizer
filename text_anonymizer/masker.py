@@ -7,7 +7,6 @@ import threading
 from typing import Any, Dict, List, Optional, Pattern
 from text_anonymizer.config import AnonymizerConfig
 from text_anonymizer.lexicons import MaskerLexicons
-from text_anonymizer.ner_detector import ContextualIdentityDetector
 from text_anonymizer.rules_loader import ContactRulesLoader
 from text_anonymizer.text_ops import (
     normalize_any_phone,
@@ -34,7 +33,7 @@ class SensitiveTextMasker:
         manual_only: bool = False,
         vault: Optional[Any] = None,
     ) -> None:
-        """Initialise le moteur avec sa configuration, ses règles et son coffre."""
+        """Initialise le moteur avec configuration, règles et coffre."""
         self.config: AnonymizerConfig = config
         self.rules: ContactRulesLoader = rules
         self.manual_only: bool = manual_only
@@ -46,10 +45,13 @@ class SensitiveTextMasker:
         self.regex_compiled: bool = False
         self.fast_replacer_regex: Optional[Pattern[str]] = None
         self.fast_replacer_map: Dict[str, str] = {}
+        self.upper_surnames_regex: Optional[Pattern[str]] = None
         self.title_last_name_regex: Optional[Pattern[str]] = None
         self.title_first_last_regex: Optional[Pattern[str]] = None
+        self.auto_first_double_upper_regex: Optional[Pattern[str]] = None
         self.auto_first_last_regex: Optional[Pattern[str]] = None
         self.auto_last_first_regex: Optional[Pattern[str]] = None
+        self.initial_last_name_regex: Optional[Pattern[str]] = None
         self.locations_regex: Optional[Pattern[str]] = None
 
     def _bump_stat(self, key: str, count: int = 1) -> None:
@@ -57,7 +59,9 @@ class SensitiveTextMasker:
         stats = getattr(self._stats_local, "active", None)
         if stats is not None and count > 0:
             stats[key] = stats.get(key, 0) + count
-    def _record_vault(self, token: str, original_val: str, category: str) -> None:
+    def _record_vault(
+        self, token: str, original_val: str, category: str
+    ) -> None:
         """Enregistre une correspondance dans le coffre de réversibilité."""
         if self.vault is not None and token and original_val:
             self.vault.record_mapping(token, original_val, category)
@@ -83,7 +87,7 @@ class SensitiveTextMasker:
         category: str,
         stat_key: str,
     ) -> str:
-        """Applique une regex, incrémente les statistiques et nourrit le coffre."""
+        """Applique une regex, incrémente les stats et nourrit le coffre."""
         def _repl(m: re.Match) -> str:
             """Remplace une correspondance regex et incrémente le compteur."""
             self._bump_stat(stat_key)
@@ -92,6 +96,16 @@ class SensitiveTextMasker:
             )
 
         return rx.sub(_repl, text)
+
+    def sync_dynamic_counters(self) -> None:
+        """Synchronise les compteurs EMAIL_XXX et TEL_XXX."""
+        for token in self.dynamic_tokens.values():
+            parts: List[str] = token.split("_")
+            tail: str = parts[-1] if parts else ""
+            if token.startswith("EMAIL_") and tail.isdigit():
+                self.email_counter = max(self.email_counter, int(tail) + 1)
+            elif token.startswith("TEL_") and tail.isdigit():
+                self.phone_counter = max(self.phone_counter, int(tail) + 1)
 
     def get_or_create_token(self, raw_val: str, prefix: str) -> str:
         """Génère ou réutilise un jeton déterministe EMAIL_XXX ou TEL_XXX."""
@@ -114,9 +128,46 @@ class SensitiveTextMasker:
         self.dynamic_tokens[key] = token
         self._record_vault(token, raw_val.strip(), "Coordonnée")
         return token
+    @staticmethod
+    def _normalize_fast_key(raw_text: str) -> str:
+        """Normalise une cible en aplatissant espaces, tirets et apostrophes."""
+        return re.sub(r"[\s\-'\u2019_]+", " ", normalize_word(raw_text)).strip()
+
+    @staticmethod
+    def _format_surname_initials(last_name: str) -> str:
+        """Formate les initiales d'un nom composé ou à apostrophe."""
+        parts: List[str] = [p for p in re.split(r"[\s\-]+", last_name.strip()) if p]
+        initials: List[str] = []
+        ap_rx = r"^([A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])(['\u2019])([A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])"
+        for part in parts:
+            m_ap = re.match(ap_rx, part)
+            if m_ap:
+                g1, g2, g3 = m_ap.group(1), m_ap.group(2), m_ap.group(3)
+                initials.append(f"{g1.upper()}{g2}{g3.upper()}.")
+            else:
+                initials.append(f"{part[:1].upper()}.")
+        return " ".join(initials)
+
+    def _is_known_first_name(self, token: str) -> bool:
+        """Indique si le jeton est un prénom simple ou composé connu."""
+        norm: str = normalize_word(token)
+        if not norm:
+            return False
+        if self.rules.is_first_name(token):
+            return True
+        if "-" in norm:
+            parts: List[str] = [p for p in norm.split("-") if p]
+            if len(parts) >= 2 and self.rules.is_first_name(next(iter(parts))):
+                return True
+        sub_toks: List[str] = [p for p in re.split(r"[\s_]+", norm) if p]
+        if len(sub_toks) == 2:
+            f_sub, s_sub = sub_toks
+            if self._is_known_first_name(f_sub) and s_sub not in (self.config.excluded_words | self.config.masked_locations):
+                return True
+        return not self.config.known_first_names and len(norm) >= 2 and norm not in self.config.masked_locations
 
     def compile_patterns(self) -> None:
-        """Compile les motifs regex d'identités, titres et localités."""
+        """Compile les automates regex OCR, civilités, paires et localités."""
         self.fast_replacer_map = {}
         raw_targets: List[str] = []
         for target, alias in self.rules.keyword_to_alias.items():
@@ -125,116 +176,170 @@ class SensitiveTextMasker:
             if len(norm_t) <= 2 or norm_t.upper() in self.SAFE_UPPER_WORDS:
                 continue
             self.fast_replacer_map[norm_t] = alias
+            self.fast_replacer_map[self._normalize_fast_key(clean_t)] = alias
             raw_targets.append(clean_t)
         if raw_targets:
-            sorted_t: List[str] = sorted(
-                set(raw_targets), key=lambda s: (-len(s), s.lower())
-            )
-            self.fast_replacer_regex = re.compile(
-                rf"(?<![A-Za-zÀ-ÿ0-9])"
-                rf"(?:{'|'.join(re.escape(t) for t in sorted_t)})"
-                rf"(?![A-Za-zÀ-ÿ0-9])",
-                re.IGNORECASE,
-            )
-        if self.config.masked_birth_dates:
-            self.config.custom_birth_date_pattern = (
-                AnonymizerConfig._compile_custom_dates_pattern(
-                    self.config.masked_birth_dates
-                )
-            )
+            sorted_t: List[str] = sorted(set(raw_targets), key=lambda s: (-len(s), s.lower()))
+            pats: List[str] = ["".join(DocumentTextUtils.char_to_ocr_regex(ch) for ch in t) for t in sorted_t]
+            self.fast_replacer_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(pats)})(?![A-Za-zÀ-ÿ0-9])", re.IGNORECASE)
+        if self.rules.auto_surnames:
+            up_surs: List[str] = sorted({s.upper() for s in self.rules.auto_surnames if len(s) >= 4}, key=lambda s: (-len(s), s))
+            if up_surs:
+                self.upper_surnames_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(re.escape(s) for s in up_surs)})(?![A-Za-zÀ-ÿ0-9])")
+        all_dates: List[str] = list(self.config.masked_birth_dates) + sorted(self.rules.extra_sensitive_dates)
+        if all_dates:
+            self.config.custom_birth_date_pattern = AnonymizerConfig._compile_custom_dates_pattern(all_dates)
+        titles_p: str = r"(?:Dr\.?|Dra\.?|Docteur|Doctor|Doutor|Doutora|Pr\.?|Professeur|Professor|Professora|Me\.?|Ma[îi]tre|Mme\.?|Madame|Mrs\.?|Ms\.?|Miss|Mlle\.?|Mademoiselle|M\.|Mr\.?|Monsieur|Sr\.?|Sra\.?|Srta\.?|Senhor|Senhora|Famille|Family|Fam[íi]lia)"
+        cap_w: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ][A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'\-]+"
+        up_w: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]{2,25}"
+        part_p: str = r"(?:(?:[Dd]e|[Dd]u|[Dd]es|[Dd]o|[Dd]os|[Dd]as|[Ll]e|[Ll]a|[Ll]es|[Vv]an|[Vv]on|[Dd]a|[Dd]i)[ \t]+){1,2}"
+        sur_p: str = rf"(?:{part_p})?{cap_w}"
+        self.title_first_last_regex = re.compile(rf"\b({titles_p})[ \t]+({cap_w}(?:[ \t]+{cap_w})?)[ \t]+({sur_p})\b")
+        self.title_last_name_regex = re.compile(rf"\b({titles_p})[ \t]+({sur_p})\b")
+        self.auto_first_double_upper_regex = re.compile(rf"\b({cap_w})[ \t]+({up_w})[ \t]+({up_w})\b")
+        self.auto_first_last_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ])(?:({cap_w}[ \t]+{cap_w})[ \t]+({cap_w})|({cap_w})[ \t]+({cap_w})|({cap_w})_({cap_w}))(?![A-Za-zÀ-ÿ])")
+        self.auto_last_first_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ])({up_w}(?:[ \t]+(?:DE|DU|DES|LE|LA|LES|VAN|VON|DA|DI|[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]{{2,25}}))*)[ \t_]+({cap_w})(?![A-Za-zÀ-ÿ])")
+        self.initial_last_name_regex = re.compile(rf"\b([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])\.[ \t]+({up_w}|{cap_w})\b")
         if self.config.masked_locations:
-            locs: List[str] = sorted(
-                self.config.masked_locations, key=lambda s: (-len(s), s)
-            )
-            self.locations_regex = re.compile(
-                rf"(?<![A-Za-zÀ-ÿ0-9])"
-                rf"(?:{'|'.join(re.escape(w) for w in locs)})"
-                rf"(?![A-Za-zÀ-ÿ0-9])",
-                re.IGNORECASE,
-            )
+            loc_trie: str = DocumentTextUtils.build_ocr_tolerant_trie_regex(sorted(self.config.masked_locations))
+            if loc_trie:
+                self.locations_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{loc_trie})(?![A-Za-zÀ-ÿ0-9])", re.IGNORECASE)
         self.regex_compiled = True
+    def _is_blocked_surname(
+        self, token: str, check_common: bool = False, allow_upper_collision: bool = False
+    ) -> bool:
+        """Indique si un nom candidat est protégé contre le masquage."""
+        nl: str = normalize_word(token)
+        is_up_coll: bool = (
+            allow_upper_collision
+            and token.isupper()
+            and nl in self.config.surname_collisions
+        )
+        in_extra: bool = nl.upper() in self.EXTRA_SAFE_UPPER and not is_up_coll
+        is_coll: bool = nl in self.config.surname_collisions and not is_up_coll
+        return (
+            nl.upper() in self.SAFE_UPPER_WORDS or in_extra
+            or nl in self.config.excluded_words
+            or is_coll or nl in self.config.masked_locations
+            or self._is_known_first_name(token)
+            or (check_common and nl in self.rules.COMMON_WORD_COLLISIONS)
+        )
+
     def _replace_fast_target(self, match: re.Match) -> str:
-        """Remplace une cible explicite par son alias et l'inscrit au coffre."""
+        """Remplace une cible explicite par son alias."""
         raw: str = match.group(0)
-        key: str = normalize_word(raw)
-        if key in self.fast_replacer_map:
-            self._bump_stat("noms_masques")
-            alias_v: str = self.fast_replacer_map[key]
-            self._record_vault(alias_v, raw.strip(), "Identité / Règle")
-            return alias_v
+        for key in (normalize_word(raw), self._normalize_fast_key(raw)):
+            if key in self.fast_replacer_map:
+                self._bump_stat("noms_masques")
+                alias_v: str = self.fast_replacer_map[key]
+                self._record_vault(alias_v, raw.strip(), "Identité / Règle")
+                return alias_v
         return raw
 
-    def _replace_location_match(self, match: re.Match) -> str:
-        """Masque une commune connue en respectant la casse des homonymes."""
+    def _replace_identity_match(self, match: re.Match, kind: str) -> str:
+        """Masque une identité détectée selon son motif (titre, paire, initiale)."""
         raw: str = match.group(0)
-        if (
-            normalize_word(raw) in self.CASE_SENSITIVE_LOCATIONS
-            and not raw[:1].isupper()
-        ):
-            return raw
-        self._bump_stat("lieux_dates_masques")
-        return self._mask_entity_value(raw, "[LIEU_MASQUE]", "LIEU", "Lieu")
-
-    def _replace_email_with_alias(self, match: re.Match) -> str:
-        """Remplace une adresse e-mail par son alias ou EMAIL_XXX."""
-        rm: str = match.group(0)
-        self._bump_stat("coordonnees_masquees")
-        av: str = (
-            self.rules.email_to_alias.get(normalize_identifier(rm))
-            or self.get_or_create_token(rm, "EMAIL")
-        )
-        self._record_vault(av, rm.strip(), "E-mail")
-        return av
-
-    def _replace_phone_with_alias(self, match: re.Match) -> str:
-        """Remplace un téléphone par son alias ou TEL_XXX."""
-        rt: str = match.group(0)
-        nt: str = normalize_any_phone(rt)
-        self._bump_stat("coordonnees_masquees")
-        av: str = (
-            self.rules.target_phones.get(nt)
-            if (nt and nt in self.rules.target_phones)
-            else self.get_or_create_token(rt, "TEL")
-        )
-        self._record_vault(av, rt.strip(), "Téléphone")
-        return av
-
+        if kind == "tfl":
+            title, firsts, last = match.group(1), match.group(2), match.group(3)
+            f_toks: List[str] = [t for t in re.split(r"[\s\-]+", firsts) if t]
+            last_n: str = normalize_word(next(reversed(last.split())))
+            if not f_toks or not self._is_known_first_name(next(iter(f_toks))) or last_n.upper() in (self.SAFE_UPPER_WORDS | self.EXTRA_SAFE_UPPER) or last_n in self.config.excluded_words:
+                return raw
+            l_init: str = self._format_surname_initials(last)
+            repl: str = f"{title} {next(iter(f_toks))} {' '.join(f'{p[:1].upper()}.' for p in f_toks[1:])} {l_init}" if len(f_toks) >= 2 and " " in firsts else f"{title} {firsts} {l_init}"
+        elif kind == "tl":
+            title, last = match.group(1), match.group(2)
+            if self._is_blocked_surname(next(reversed(last.split()))):
+                return raw
+            repl = f"{title} {self._format_surname_initials(last)}"
+        elif kind == "fdu":
+            first, l1, l2 = match.group(1), match.group(2), match.group(3)
+            if not self._is_known_first_name(first) or self._is_blocked_surname(l1) or self._is_blocked_surname(l2):
+                return raw
+            repl = f"{first} {l1[:1].upper()}. {l2[:1].upper()}."
+        elif kind == "lf":
+            last_u, first = match.group(1), match.group(2)
+            sep: str = "_" if "_" in raw else " "
+            f_tok: str = next(iter(last_u.split()))
+            if self._is_blocked_surname(f_tok) or not self._is_known_first_name(next(iter(re.split(r"[\s\-]+", first)), first)):
+                return raw
+            repl = f"{first}{sep}{f_tok[:1].upper()}."
+        elif kind == "ini":
+            ini, last = match.group(1), match.group(2)
+            if self._is_blocked_surname(last, check_common=True):
+                return raw
+            repl = f"{ini}. {self._format_surname_initials(last)}"
+        else:
+            firsts = match.group(1) or match.group(3) or match.group(5) or ""
+            last = match.group(2) or match.group(4) or match.group(6) or ""
+            sep = "_" if "_" in raw else " "
+            core_l: str = next(reversed(last.split()))
+            if self._is_blocked_surname(core_l, allow_upper_collision=True) or normalize_word(core_l) in self.VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME:
+                return raw
+            l_init = self._format_surname_initials(last)
+            if " " in firsts and len(firsts.split(" ")) == 2:
+                p1, p2 = firsts.split(" ")
+                if self._is_known_first_name(p2) or (self._is_known_first_name(p1) and normalize_word(p2) not in self.rules.auto_surnames and not p2.isupper()):
+                    repl = f"{p1} {p2} {l_init}"
+                elif self._is_known_first_name(firsts):
+                    repl = f"{firsts}{sep}{l_init}"
+                else:
+                    return raw
+            elif self._is_known_first_name(firsts):
+                repl = f"{firsts}{sep}{l_init}"
+            else:
+                return raw
+        self._bump_stat("noms_masques")
+        self._record_vault(repl, raw, "Identité détectée")
+        return repl
     def _run_full_pipeline(self, text: str) -> str:
-        """Applique toutes les passes contextuelles et regex sur un texte."""
-        res: str = text
+        """Exécute la chaîne complète OCR, dates, identifiants et contacts."""
+        res: str = DocumentTextUtils.repair_mojibake(text)
+        if self.config.mask_financial_and_admin_ids:
+            mrz_rx = re.compile(r"\b[A-Z0-9]{10,}\x3c{2,}[A-Z0-9\x3c]{10,}\b")
+            res = self._sub_regex_tracked(mrz_rx, res, "[MRZ_IDENTITE_MASQUEE]", "MRZ_IDENTITE", "Identifiant", "identifiants_masques")
+        css_stash: List[str] = []
+        css_rx = r'\b(?:style|class|width|height|cellpadding|cellspacing|border)\s*=\s*"[^"]*"'
+        res = re.sub(css_rx, lambda m: css_stash.append(m.group(0)) or f"_CSS_ATTR_{len(css_stash) - 1}_", res, flags=re.IGNORECASE)
+        res = re.sub(r"\b([0-2]\d:[0-5]\d)([A-Za-zÀ-ÿ])", r"\1 \2", res)
+        res = re.sub(r"\b(SOCIETE|Societe|SOCIÉTÉ|Société|EAEA|IDFRA|DOCTEUR|Docteur|MADAME|Madame|MONSIEUR|Monsieur|MME|Mme|MR|Mr|DR|Dr|MLLE|Mlle|ENFANT|Enfant)_?([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç\-]{2,})", r"\1 \2", res)
+        res = re.sub(r"\b(Dr\.?|Docteur|Pr\.?|Professeur|Mme\.?|Madame|M\.|Mr\.?|Monsieur|Mlle\.?|Mademoiselle)[ \t]*([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç]{2,})([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]{3,25})\b", r"\1 \2 \3", res)
+        res = re.sub(r"\b(Rue|Avenue|Boulevard|Allée|Allee|Impasse|Place|Chemin|Route)(de|du|des|la|le|les)(de|du|des|la|le|les)([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç]{2,})\b", r"\1 \2 \3 \4", res)
+        res = re.sub(r"([A-Za-zéèêëàâäîïôöùûüç]{2,})(par|avec|pour|de|du|des|le|la|les)([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç]{2,})", r"\1 \2 \3", res)
         if self.config.custom_birth_date_pattern:
-            res = self._sub_regex_tracked(
-                self.config.custom_birth_date_pattern,
-                res, "[DATE_MASQUEE]", "DATE", "Date", "lieux_dates_masques",
-            )
+            res = self._sub_regex_tracked(self.config.custom_birth_date_pattern, res, "[DATE_MASQUEE]", "DATE", "Date", "lieux_dates_masques")
+        res, n_gd = DocumentTextUtils.REGEX_GLUED_PERSON_BIRTH_DATE.subn(r"\1[DATE_MASQUEE]", res)
+        res, n_bd = DocumentTextUtils.REGEX_BIRTH_DATE.subn(r"\1[JOUR_MOIS_MASQUES]/\2", res)
+        res, n_id_d = DocumentTextUtils.REGEX_ID_DOC_DATES.subn(r"\1[DATE_TITRE_MASQUEE]", res)
+        self._bump_stat("lieux_dates_masques", n_gd + n_bd + n_id_d)
+        if self.config.mask_financial_and_admin_ids:
+            for rx, tag, pfx in ((DocumentTextUtils.REGEX_IBAN, "[IBAN_MASQUE]", "IBAN"), (DocumentTextUtils.REGEX_BIC, "[BIC_MASQUE]", "BIC"), (DocumentTextUtils.REGEX_FISCAL_ID, "[ID_FISCAL_MASQUE]", "ID_FISCAL"), (DocumentTextUtils.REGEX_FRANCE_TRAVAIL, "[ID_FT_MASQUE]", "ID_FT"), (DocumentTextUtils.REGEX_CAF_ALLOCATAIRE, "[ID_CAF_MASQUE]", "ID_CAF"), (DocumentTextUtils.REGEX_OFFICIAL_MEDICAL_ID, "[ID_CNI_PERMIS_MASQUE]", "ID_CNI_PERMIS"), (DocumentTextUtils.REGEX_ISOLATED_12_DIGITS, "[ID_CNI_PERMIS_MASQUE]", "ID_CNI_PERMIS"), (DocumentTextUtils.REGEX_BANK_TX_AND_CARDS, "[REF_BANCAIRE_TX_MASQUEE]", "REF_BANCAIRE_TX"), (DocumentTextUtils.REGEX_MEETING_IDS, "[ID_REUNION_MASQUE]", "ID_REUNION"), (DocumentTextUtils.REGEX_LICENSE_PLATE, "[PLAQUE_IMMAT_MASQUEE]", "PLAQUE_IMMAT"), (DocumentTextUtils.REGEX_ACCESS_CODES, "[CODE_ACCES_MASQUE]", "CODE_ACCES"), (DocumentTextUtils.REGEX_ADMIN_REFS, "[REF_ADMIN_MASQUEE]", "REF_ADMIN")):
+                res = self._sub_regex_tracked(rx, res, tag, pfx, "Identifiant", "identifiants_masques")
         if self.fast_replacer_regex:
             res = self.fast_replacer_regex.sub(self._replace_fast_target, res)
-        res = ContextualIdentityDetector(
-            self.config, record_cb=self._record_vault, stat_cb=self._bump_stat
-        ).mask_text(res)
+        if self.upper_surnames_regex:
+            res = self.upper_surnames_regex.sub(lambda m: (self._bump_stat("noms_masques"), self._record_vault(a := self.rules.auto_surnames.get(normalize_word(m.group(0)), f"{m.group(0)[:1].upper()}."), m.group(0), "Nom de famille"), a)[-1], res)
         if self.config.mask_ssn:
-            res = self._sub_regex_tracked(
-                DocumentTextUtils.REGEX_SSN,
-                res, "[NUM_SECU_MASQUE]", "NUM_SECU", "Identifiant", "identifiants_masques",
-            )
+            res = self._sub_regex_tracked(DocumentTextUtils.REGEX_SSN, res, "[NUM_SECU_MASQUE]", "NUM_SECU", "Identifiant", "identifiants_masques")
+            res = self._sub_regex_tracked(DocumentTextUtils.REGEX_SSN_OCR_GLUED, res, "[NUM_SECU_MASQUE]", "NUM_SECU", "Identifiant", "identifiants_masques")
         if self.config.mask_addresses:
-            res = self._sub_regex_tracked(
-                DocumentTextUtils.REGEX_STREET_ADDRESS,
-                res, "[ADRESSE_MASQUEE]", "ADRESSE", "Adresse", "lieux_dates_masques",
-            )
+            res = self._sub_regex_tracked(DocumentTextUtils.REGEX_STREET_ADDRESS, res, "[ADRESSE_MASQUEE]", "ADRESSE", "Adresse", "lieux_dates_masques")
+            res = self._sub_regex_tracked(DocumentTextUtils.REGEX_POSTAL_CITY, res, "[ADRESSE_MASQUEE]", "ADRESSE", "Adresse", "lieux_dates_masques")
+            res = self._sub_regex_tracked(DocumentTextUtils.REGEX_FACILITIES_AND_ZONES, res, "[ETABLISSEMENT_LIEU_MASQUE]", "ETABLISSEMENT", "Établissement", "lieux_dates_masques")
         if self.locations_regex:
-            res = self.locations_regex.sub(self._replace_location_match, res)
+            res = self.locations_regex.sub(lambda m: m.group(0) if normalize_word(m.group(0)) in self.CASE_SENSITIVE_LOCATIONS and not m.group(0)[:1].isupper() else (self._bump_stat("lieux_dates_masques"), self._mask_entity_value(m.group(0), "[LIEU_MASQUE]", "LIEU", "Lieu"))[-1], res)
+        for rx_obj, k_tag in ((self.title_first_last_regex, "tfl"), (self.auto_first_double_upper_regex, "fdu"), (self.auto_last_first_regex, "lf"), (self.auto_first_last_regex, "fl"), (self.title_last_name_regex, "tl"), (self.initial_last_name_regex, "ini")):
+            if rx_obj:
+                res = rx_obj.sub(lambda m, kt=k_tag: self._replace_identity_match(m, kt), res)
         if self.config.mask_urls:
-            res = self._sub_regex_tracked(
-                DocumentTextUtils.REGEX_URL,
-                res, "[URL_MASQUEE]", "URL", "URL", "coordonnees_masquees",
-            )
-        res = DocumentTextUtils.REGEX_EMAIL.sub(self._replace_email_with_alias, res)
-        return DocumentTextUtils.REGEX_PHONE.sub(self._replace_phone_with_alias, res)
+            res = self._sub_regex_tracked(DocumentTextUtils.REGEX_URL, res, "[URL_MASQUEE]", "URL", "URL", "coordonnees_masquees")
+        res = DocumentTextUtils.REGEX_EMAIL.sub(lambda m: (self._bump_stat("coordonnees_masquees"), av := self.rules.email_to_alias.get(normalize_identifier(m.group(0))) or self.get_or_create_token(m.group(0), "EMAIL"), self._record_vault(av, m.group(0).strip(), "E-mail"), av)[-1], res)
+        res = DocumentTextUtils.REGEX_PHONE.sub(lambda m: (self._bump_stat("coordonnees_masquees"), nt := normalize_any_phone(m.group(0)), av := self.rules.target_phones.get(nt) if (nt and nt in self.rules.target_phones) else self.get_or_create_token(m.group(0), "TEL"), self._record_vault(av, m.group(0).strip(), "Téléphone"), av)[-1], res)
+        for idx, original_css in enumerate(css_stash):
+            res = res.replace(f"_CSS_ATTR_{idx}_", original_css)
+        return res
 
-    def anonymize_text(
-        self, text: str, stats_collector: Optional[Dict[str, int]] = None
-    ) -> str:
+    def anonymize_text(self, text: str, stats_collector: Optional[Dict[str, int]] = None) -> str:
         """Exécute la chaîne complète de masquage contextuel sur un texte."""
         if not text:
             return text
@@ -243,12 +348,7 @@ class SensitiveTextMasker:
         prev_stats = getattr(self._stats_local, "active", None)
         self._stats_local.active = stats_collector
         try:
-            if self.manual_only:
-                return (
-                    self.fast_replacer_regex.sub(self._replace_fast_target, text)
-                    if self.fast_replacer_regex
-                    else text
-                )
-            return self._run_full_pipeline(text)
+            res: str = DocumentTextUtils.repair_mojibake(text)
+            return (self.fast_replacer_regex.sub(self._replace_fast_target, res) if self.fast_replacer_regex else res) if self.manual_only else self._run_full_pipeline(res)
         finally:
             self._stats_local.active = prev_stats
