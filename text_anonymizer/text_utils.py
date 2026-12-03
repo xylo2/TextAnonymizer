@@ -100,7 +100,7 @@ class DocumentTextUtils:
     REGEX_ADMIN_REFS = re.compile(
         r"(?i)(?:r[ée]f[ée]rence|r[ée]f\.?|dossier|sinistre|contrat|police|"
         r"adh[ée]rent|immatriculation|siret|siren|commande|affaire\s*rg)"
-        r"\s*[:\-n°o\s]*(?=[A-Z0-9\-/\s]*\d)[A-Z0-9\-/]{4,24}\b"
+        r"\s*[:\-n°o\s]*(?=[A-Z0-9\-/]{0,20}\d)[A-Z0-9\-/]{4,24}\b"
     )
     REGEX_URL = re.compile(
         r"https?://[^\s<>\"'\)\]]+|www\.[^\s<>\"'\)\]]+", re.IGNORECASE
@@ -124,39 +124,57 @@ class DocumentTextUtils:
         r"expir(?:e|ation)\s+le)\s*[:\-]?\s*)"
         r"(?:0?[1-9]|[12]\d|3[01])[/.\-](?:0?[1-9]|1[0-2])[/.\-](?:19|20)\d{2}\b"
     )
-    REGEX_STREET_ADDRESS = re.compile(
-        r"(?:\b\d{1,4}(?:\s*(?:bis|ter|quater|[A-Za-z]))?\s*,?\s*"
+    _STREET_TYPE: str = (
         r"(?:[Rr]ue|[Rr]ua|[Aa]venue|[Aa]venida|[Aa][Vv]\.|[Bb]oulevard|[Bb][Dd]\.|"
         r"[Aa]ll[ée]e|[Ii]mpasse|[Pp]lace|[Pp]ra[çc]a|[Pp][Ll]\.|[Cc]hemin|"
         r"[Rr]oute|[Rr][Tt][Ee]\.|[Ss]quare|[Qq]uai|[Pp]assage|[Cc]ours|"
         r"[Vv]oie|[Ss]entier|[Ff]aubourg|[Tt]ravessa|[Aa]lameda|[Ss]treet|"
         r"[Ss][Tt]\.|[Rr]oad|[Rr][Dd]\.|[Ll]ane|[Ll][Nn]\.|[Dd]rive|[Dd][Rr]\.)"
-        r"(?:\s+(?:de|du|des|do|dos|das|d['’]|da|la|le|les|l['’]|"
+    )
+    _STREET_WORD: str = (
+        r"(?:de|du|des|do|dos|das|d['’]|da|la|le|les|l['’]|"
         r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]"
-        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'\-]+)){1,6}|"
+        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'\-]{1,28})"
+    )
+    REGEX_STREET_ADDRESS = re.compile(
+        rf"(?:\b\d{{1,4}}(?:\s*(?:bis|ter|quater|[A-Za-z]))?\s*,?\s*{_STREET_TYPE}"
+        rf"(?:[ \t]+{_STREET_WORD}){{1,6}}|"
         r"(?<!\best\s)(?<!\bsont\s)(?<!\bétait\s)"
-        r"\b(?:[Rr]ue|[Rr]ua|[Aa]venue|[Aa]venida|[Bb]oulevard|[Aa]ll[ée]e|"
-        r"[Ii]mpasse|[Cc]hemin|[Rr]oute|[Ff]aubourg|[Tt]ravessa|[Aa]lameda)"
-        r"(?:\s*(?:de|du|des|do|dos|das|d['’]|da|la|le|les|l['’]|"
-        r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]"
-        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'\-]+)){1,6}|"
+        rf"\b{_STREET_TYPE}(?:[ \t]+{_STREET_WORD}){{1,6}}|"
         r"\b(?:[Rr]ue|[Aa]venue|[Bb]oulevard|[Aa]ll[ée]e|[Ii]mpasse|"
         r"[Cc]hemin|[Rr]oute)(?:de|du|des|d['’]|da|la|le|les|l['’]){0,2}"
         r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
-        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{2,}\b)"
+        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{2,28}\b)"
     )
     REGEX_POSTAL_CITY = re.compile(
-        r"\b(?:0[1-9]|[1-8]\d|9[0-5]|97[1-6])\d{3}\s+[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
-        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]+"
+        r"\b(?:0[1-9]|[1-8]\d|9[0-5]|97[1-6])\d{3}[ \t]+[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
+        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{1,28}"
         r"(?:[\s\-][A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
-        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]+){0,3}\b"
+        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{1,28}){0,3}\b"
     )
     REGEX_FACILITIES_AND_ZONES = re.compile(
         r"\b(?:CHU|CHR|EHPAD|IME|SESSAD|CAMSP|CMP|CATTP|PMI|CAF|CPAM|MDPH|"
-        r"Gare|Clinique|H[ôo]pital)(?:\s+(?:de|du|des|d['’]|la|le|les|l['’]|"
+        r"Gare|Clinique|H[ôo]pital)(?:[ \t]+(?:de|du|des|d['’]|la|le|les|l['’]|"
         r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
-        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]+)){1,5}\b"
+        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{1,28})){1,5}\b"
     )
+    @staticmethod
+    def split_text_chunks(text: str, max_chars: int = 16384) -> List[str]:
+        """Découpe un texte long en tranches aux sauts de ligne sans couper les lignes."""
+        if len(text) <= max_chars:
+            return [text]
+        chunks: List[str] = []
+        start: int = 0
+        total_len: int = len(text)
+        while start < total_len:
+            end: int = min(total_len, start + max_chars)
+            if end < total_len:
+                nl_pos: int = text.rfind("\n", start + (max_chars // 2), end)
+                if nl_pos > start:
+                    end = nl_pos + 1
+            chunks.append(text[start:end])
+            start = end
+        return chunks
 
     @classmethod
     def repair_mojibake(cls, text: str) -> str:

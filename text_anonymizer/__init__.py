@@ -9,16 +9,21 @@ from text_anonymizer.config import AnonymizerConfig
 from text_anonymizer.deanon_vault import DeanonVaultManager
 from text_anonymizer.deanonymizer import DocumentDeanonymizer
 from text_anonymizer.engine import TextAnonymizer
+from text_anonymizer.lexicons import AuditLexicons, MaskerLexicons
 from text_anonymizer.masker import SensitiveTextMasker
 from text_anonymizer.ner_detector import ContextualIdentityDetector
+from text_anonymizer.residual_scanner import ResidualNameScanner
 from text_anonymizer.rules_loader import ContactRulesLoader
 
 __all__ = [
     "AnonymizerConfig",
+    "AuditLexicons",
     "ContactRulesLoader",
     "ContextualIdentityDetector",
     "DeanonVaultManager",
     "DocumentDeanonymizer",
+    "MaskerLexicons",
+    "ResidualNameScanner",
     "SensitiveTextMasker",
     "TextAnonymizer",
 ]

@@ -46,7 +46,6 @@ class ContactRulesLoader:
         "vacances", "ferie", "jour", "nuit", "matin", "midi", "soir",
         "fiers", "fier", "fiere", "fieres", "orn", "orne", "chou", "maire",
     }
-
     def __init__(self, config: Any, manual_only: bool = False) -> None:
         """Initialise les index de règles d'anonymisation."""
         self.config: Any = config
@@ -65,6 +64,7 @@ class ContactRulesLoader:
         self.alias_words: Set[str] = {
             "contact", "mail", "tel", "sms", "chat", "pseudo", "email",
         }
+
     def is_first_name(self, token: str) -> bool:
         """Vérifie si un jeton simple ou composé est un prénom connu."""
         norm: str = normalize_word(token)
@@ -96,6 +96,16 @@ class ContactRulesLoader:
             and norm_word not in collisions
             and norm_word not in locations
         )
+    def _register_glued_pair_variants(
+        self, first_tok: str, last_tok: str, alias: str
+    ) -> None:
+        """Ajoute uniquement les variantes collées OCR du contact réel."""
+        if len(first_tok) < 3 or len(last_tok) < 4:
+            return
+        cap: str = first_tok.capitalize()
+        sur_init: str = f"{last_tok[:1].upper()}."
+        self.keyword_to_alias.setdefault(f"{first_tok}{last_tok}", f"{cap} {sur_init}")
+        self.keyword_to_alias.setdefault(f"{last_tok}{first_tok}", f"{sur_init} {cap}")
 
     def _register_auto_surname_from_pair(self, target: str, alias: str) -> None:
         """Déduit un nom de famille sûr depuis une paire 'Prénom Nom' ou e-mail."""
@@ -113,6 +123,7 @@ class ContactRulesLoader:
                     self.auto_surnames.setdefault(l_tok, f"{l_tok[:1].upper()}.")
                     self.last_name_to_aliases.setdefault(l_tok, set()).add(alias)
                     self.last_name_display.setdefault(l_tok, parts[-1].capitalize())
+                    self._register_glued_pair_variants(f_tok, l_tok, alias)
             return
         words: List[str] = [w for w in re.split(r"[\s\-]+", target.strip()) if w]
         if len(words) < 2:
@@ -124,28 +135,14 @@ class ContactRulesLoader:
             self.auto_surnames.setdefault(w_l, f"{w_l[:1].upper()}.")
             self.last_name_to_aliases.setdefault(w_l, set()).add(alias)
             self.last_name_display.setdefault(w_l, words[-1].capitalize())
+            self._register_glued_pair_variants(w_f, w_l, alias)
         elif w_l in known and self._is_safe_auto_surname(w_f):
             self.auto_first_names.add(w_l)
             self.learned_first_names.add(w_l)
             self.auto_surnames.setdefault(w_f, f"{w_f[:1].upper()}.")
             self.last_name_to_aliases.setdefault(w_f, set()).add(alias)
             self.last_name_display.setdefault(w_f, next(iter(words)).capitalize())
-    def _build_glued_ocr_compounds(self) -> None:
-        """Génère les variantes collées OCR PrénomNom et NomPrénom."""
-        if not self.auto_surnames:
-            return
-        known: Set[str] = getattr(self.config, "known_first_names", set())
-        firsts: Set[str] = set(self.auto_first_names) | {
-            fn for fn in known if len(fn) >= 4 and fn not in self.COMMON_WORD_COLLISIONS
-        }
-        for norm_sur, sur_alias in self.auto_surnames.items():
-            if len(norm_sur) < 4:
-                continue
-            for fn in firsts:
-                if len(fn) >= 4:
-                    cap: str = fn.capitalize()
-                    self.keyword_to_alias.setdefault(f"{fn}{norm_sur}", f"{cap} {sur_alias}")
-                    self.keyword_to_alias.setdefault(f"{norm_sur}{fn}", f"{sur_alias} {cap}")
+            self._register_glued_pair_variants(w_l, w_f, alias)
 
     def register_inline_rule(
         self, raw_target: str, raw_alias: str, is_manual: bool = True,
@@ -197,27 +194,24 @@ class ContactRulesLoader:
         ):
             attr.clear()
         man_path: str = getattr(self.config, "manual_contacts_file", "")
-        if self.manual_only:
-            paths: List[str] = [man_path]
-        else:
-            paths = [
-                getattr(self.config, "contacts_file", ""),
-                getattr(self.config, "discovered_contacts_file", ""),
-                getattr(self.config, "discovered_chats_file", ""),
-                man_path,
-            ]
+        paths: List[str] = [man_path] if self.manual_only else [
+            getattr(self.config, "contacts_file", ""),
+            getattr(self.config, "discovered_contacts_file", ""),
+            getattr(self.config, "discovered_chats_file", ""),
+            man_path,
+        ]
         for fpath in paths:
             if not fpath or not os.path.exists(fpath):
                 continue
             is_man: bool = fpath == man_path
-            is_main_contacts: bool = fpath == getattr(self.config, "contacts_file", "")
+            is_main: bool = fpath == getattr(self.config, "contacts_file", "")
             with open(fpath, "r", encoding="utf-8", errors="ignore") as f_in:
                 for raw_ln in f_in:
                     ln: str = raw_ln.strip()
                     if not ln or ln.startswith("#") or "=" not in ln:
                         continue
                     left, right = ln.split("=", 1)
-                    self.register_inline_rule(left, right, is_manual=is_man, extract_auto=is_main_contacts)
-        if not self.manual_only:
-            self._build_glued_ocr_compounds()
+                    self.register_inline_rule(
+                        left, right, is_manual=is_man, extract_auto=is_main
+                    )
         return True
