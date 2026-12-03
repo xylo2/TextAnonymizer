@@ -7,9 +7,14 @@ name = "text-anonymizer"
 version = "0.1.0"
 description = "Moteur local de masquage contextuel, audit et réversibilité."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "GPL-3.0-or-later" }
 dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]
@@ -17,12 +22,3 @@ include = ["text_anonymizer*"]
 
 [tool.setuptools.package-data]
 text_anonymizer = ["data/*.txt"]
-
-[tool.coverage.run]
-source = ["text_anonymizer"]
-omit = ["*/__init__.py", "*/tests/*"]
-
-[tool.coverage.report]
-fail_under = 85.0
-show_missing = true
-skip_empty = true

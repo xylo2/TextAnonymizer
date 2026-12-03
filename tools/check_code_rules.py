@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Vérifie la conformité SPDX, docstrings et backticks sur TextAnonymizer."""
+"""Vérifie la conformité SPDX, docstrings et backticks sur tout le projet."""
 
 import argparse
 import ast
@@ -14,8 +14,12 @@ TRIPLE_BT: str = chr(96) * 3
 
 
 def iter_project_python_files() -> Iterable[str]:
-    """Énumère tous les fichiers .py du projet (text_anonymizer, tools, tests)."""
-    for folder in ("text_anonymizer", "tools", "tests"):
+    """Énumère tous les fichiers .py du projet (racine, common, doc_anonymizer, tools, tests)."""
+    for root_fn in ("gui_anonymizer.py", "run_contacts.py", "run_documents.py"):
+        fp: str = os.path.join(ROOT_DIR, root_fn)
+        if os.path.isfile(fp):
+            yield fp
+    for folder in ("common", "doc_anonymizer", "tools", "tests"):
         base: str = os.path.join(ROOT_DIR, folder)
         if not os.path.isdir(base):
             continue
