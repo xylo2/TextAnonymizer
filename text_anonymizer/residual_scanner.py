@@ -6,7 +6,7 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 import re
 from typing import Any, List, Optional, Pattern, Tuple
-from text_anonymizer.lexicons import AuditLexicons
+from text_anonymizer.lexicons import AuditLexicons, MaskerLexicons
 from text_anonymizer.rules_loader import ContactRulesLoader
 from text_anonymizer.text_ops import normalize_word
 from text_anonymizer.text_utils import DocumentTextUtils
@@ -59,6 +59,7 @@ class ResidualNameScanner:
     COMPOUND_PLACE_PARTICLES = AuditLexicons.COMPOUND_PLACE_PARTICLES
     COMMON_FRENCH_STOPWORDS = AuditLexicons.COMMON_FRENCH_STOPWORDS
     AMBIGUOUS_FIRST_NAMES = AuditLexicons.AMBIGUOUS_FIRST_NAMES
+
     def __init__(self, config: Any, rules: ContactRulesLoader) -> None:
         """Initialise l'analyseur avec la configuration et les règles."""
         self.config: Any = config
@@ -116,6 +117,7 @@ class ResidualNameScanner:
                 return (f"{first_cap} {disp_known[:1].upper()}.", disp_known)
             return (f"{disp_known[:1].upper()}.", disp_known)
         return None
+
     def is_truncated_place_fragment(self, cleaned: str) -> bool:
         """Détecte un fragment de toponyme composé tronqué."""
         if "-" not in cleaned:
@@ -145,7 +147,6 @@ class ResidualNameScanner:
             and norm not in self.rules.alias_words
             and norm not in self.config.masked_locations
         )
-
     def is_plausible_pair(self, p1: str, p2: str) -> bool:
         """Valide une paire (p1, p2) en écartant faux positifs et sigles."""
         if not (self.is_valid_word(p1) and self.is_valid_word(p2)):
@@ -158,6 +159,8 @@ class ResidualNameScanner:
         first_tok, last_tok = (p1, p2) if f1 else (p2, p1)
         norm_first: str = normalize_word(first_tok)
         norm_last: str = normalize_word(last_tok)
+        if f1 and norm_last in MaskerLexicons.VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME:
+            return False
         if len(norm_last) < 3 or (
             norm_first in self.AMBIGUOUS_FIRST_NAMES
             and norm_last not in self.rules.last_name_to_aliases

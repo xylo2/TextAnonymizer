@@ -162,9 +162,15 @@ class SensitiveTextMasker:
         sub_toks: List[str] = [p for p in re.split(r"[\s_]+", norm) if p]
         if len(sub_toks) == 2:
             f_sub, s_sub = sub_toks
-            if self._is_known_first_name(f_sub) and s_sub not in (self.config.excluded_words | self.config.masked_locations):
+            if self._is_known_first_name(f_sub) and s_sub not in (
+                self.config.excluded_words | self.config.masked_locations
+            ):
                 return True
-        return not self.config.known_first_names and len(norm) >= 2 and norm not in self.config.masked_locations
+        return (
+            not self.config.known_first_names
+            and len(norm) >= 2
+            and norm not in self.config.masked_locations
+        )
     def compile_patterns(self) -> None:
         """Compile les automates regex OCR, civilités, paires et localités."""
         self.fast_replacer_map = {}
@@ -178,16 +184,33 @@ class SensitiveTextMasker:
             self.fast_replacer_map[self._normalize_fast_key(clean_t)] = alias
             raw_targets.append(clean_t)
         if raw_targets:
-            sorted_t: List[str] = sorted(set(raw_targets), key=lambda s: (-len(s), s.lower()))
-            pats: List[str] = ["".join(DocumentTextUtils.char_to_ocr_regex(ch) for ch in t) for t in sorted_t]
-            self.fast_replacer_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(pats)})(?![A-Za-zÀ-ÿ0-9])", re.IGNORECASE)
+            sorted_t: List[str] = sorted(
+                set(raw_targets), key=lambda s: (-len(s), s.lower())
+            )
+            pats: List[str] = [
+                "".join(DocumentTextUtils.char_to_ocr_regex(ch) for ch in t)
+                for t in sorted_t
+            ]
+            self.fast_replacer_regex = re.compile(
+                rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(pats)})(?![A-Za-zÀ-ÿ0-9])",
+                re.IGNORECASE,
+            )
         if self.rules.auto_surnames:
-            up_surs: List[str] = sorted({s.upper() for s in self.rules.auto_surnames if len(s) >= 4}, key=lambda s: (-len(s), s))
+            up_surs: List[str] = sorted(
+                {s.upper() for s in self.rules.auto_surnames if len(s) >= 4},
+                key=lambda s: (-len(s), s),
+            )
             if up_surs:
-                self.upper_surnames_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(re.escape(s) for s in up_surs)})(?![A-Za-zÀ-ÿ0-9])")
-        all_dates: List[str] = list(self.config.masked_birth_dates) + sorted(self.rules.extra_sensitive_dates)
+                self.upper_surnames_regex = re.compile(
+                    rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(re.escape(s) for s in up_surs)})(?![A-Za-zÀ-ÿ0-9])"
+                )
+        all_dates: List[str] = list(self.config.masked_birth_dates) + sorted(
+            self.rules.extra_sensitive_dates
+        )
         if all_dates:
-            self.config.custom_birth_date_pattern = AnonymizerConfig._compile_custom_dates_pattern(all_dates)
+            self.config.custom_birth_date_pattern = (
+                AnonymizerConfig._compile_custom_dates_pattern(all_dates)
+            )
         titles_p: str = r"(?:Dr\.?|Dra\.?|Docteur|Doctor|Doutor|Doutora|Pr\.?|Professeur|Professor|Professora|Me\.?|Ma[îi]tre|Mme\.?|Madame|Mrs\.?|Ms\.?|Miss|Mlle\.?|Mademoiselle|M\.|Mr\.?|Monsieur|Sr\.?|Sra\.?|Srta\.?|Senhor|Senhora|Famille|Family|Fam[íi]lia)"
         cap_w: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ][A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'\-]+"
         up_w: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]{2,25}"
@@ -310,6 +333,11 @@ class SensitiveTextMasker:
         r"([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç]{2,})"
         r"([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]{3,25})\b"
     )
+    _GLUE_FIRST_UPPER_RX = re.compile(
+        r"\b([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç]{1,20}"
+        r"(?:-[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]?[a-zéèêëàâäîïôöùûüç]{1,20})?)"
+        r"([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]{3,25})\b"
+    )
     _GLUE_STREET_RX = re.compile(
         r"\b(Rue|Avenue|Boulevard|Allée|Allee|Impasse|Place|Chemin|Route)"
         r"(de|du|des|la|le|les)(de|du|des|la|le|les)"
@@ -320,6 +348,12 @@ class SensitiveTextMasker:
         r"([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç]{2,})"
     )
 
+    def _split_glued_first_upper(self, match: re.Match) -> str:
+        """Sépare un prénom collé à un NOM en majuscules si le prénom est connu."""
+        first_part, upper_part = match.group(1), match.group(2)
+        if self._is_known_first_name(first_part):
+            return f"{first_part} {upper_part}"
+        return match.group(0)
     def _run_chunk_pipeline(self, chunk: str) -> str:
         """Exécute la chaîne de masquage sur une tranche d'au plus 16 Ko."""
         res: str = DocumentTextUtils.repair_mojibake(chunk)
@@ -338,6 +372,7 @@ class SensitiveTextMasker:
         res = self._GLUE_TIME_RX.sub(r"\1 \2", res)
         res = self._GLUE_TITLE_RX.sub(r"\1 \2", res)
         res = self._GLUE_PERSON_RX.sub(r"\1 \2 \3", res)
+        res = self._GLUE_FIRST_UPPER_RX.sub(self._split_glued_first_upper, res)
         res = self._GLUE_STREET_RX.sub(r"\1 \2 \3 \4", res)
         res = self._GLUE_PREP_RX.sub(r"\1 \2 \3", res)
         if self.config.custom_birth_date_pattern:

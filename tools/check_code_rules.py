@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Utilisateur_A
-"""Vérifie la conformité SPDX, docstrings et backticks sur tout le projet."""
+"""Vérifie la conformité SPDX, docstrings et backticks sur TextAnonymizer."""
 
 import argparse
 import ast
