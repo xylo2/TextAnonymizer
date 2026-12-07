@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,12 +8,16 @@ version = "0.1.0"
 description = "Moteur local de masquage contextuel, audit et réversibilité."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "GPL-3.0-or-later" }
+license = "GPL-3.0-or-later"
 dependencies = []
 
 [project.optional-dependencies]
+pdf = [
+    "pymupdf>=1.24.0",
+]
 dev = [
     "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
+    "pymupdf>=1.24.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -22,3 +26,14 @@ include = ["text_anonymizer*"]
 
 [tool.setuptools.package-data]
 text_anonymizer = ["data/*.txt"]
+
+[tool.tests-runner]
+source_dirs = ["text_anonymizer"]
+
+[tool.coverage.run]
+source = ["text_anonymizer"]
+omit = [
+    "*/__init__.py",
+    "*/tests/*",
+    "text_anonymizer/lexicons.py",
+]

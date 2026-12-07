@@ -12,6 +12,7 @@ dist/
 .ruff_cache/
 .coverage
 .coverage.*
+coverage.txt
 htmlcov/
 
 # Outils locaux, IDE & système

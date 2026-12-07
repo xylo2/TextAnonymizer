@@ -14,10 +14,10 @@ TRIPLE_BT: str = chr(96) * 3
 
 
 def iter_project_python_files() -> Iterable[str]:
-    """Énumère tous les fichiers .py du projet (racine, common, doc_anonymizer, tools, tests)."""
-    for root_fn in ("gui_anonymizer.py", "run_contacts.py", "run_documents.py"):
-        fp: str = os.path.join(ROOT_DIR, root_fn)
-        if os.path.isfile(fp):
+    """Énumère les fichiers .py du projet (racine, common, doc_anonymizer, tools, tests)."""
+    for fn in sorted(os.listdir(ROOT_DIR)):
+        fp: str = os.path.join(ROOT_DIR, fn)
+        if fn.endswith(".py") and os.path.isfile(fp):
             yield fp
     for folder in ("common", "doc_anonymizer", "tools", "tests"):
         base: str = os.path.join(ROOT_DIR, folder)
@@ -37,7 +37,6 @@ def _auto_insert_missing_docstrings(filepath: str) -> bool:
     lines: List[str] = src.splitlines()
     tree = ast.parse(src, filename=filepath)
     inserts: List[Tuple[int, str]] = []
-
     if not ast.get_docstring(tree):
         mod_name: str = os.path.basename(filepath)
         ins_ln: int = 0
@@ -46,7 +45,6 @@ def _auto_insert_missing_docstrings(filepath: str) -> bool:
         ):
             ins_ln += 1
         inserts.append((ins_ln, f'"""Module {mod_name}."""'))
-
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if not ast.get_docstring(node) and node.body:
@@ -54,7 +52,6 @@ def _auto_insert_missing_docstrings(filepath: str) -> bool:
                 indent: str = " " * getattr(first_stmt, "col_offset", node.col_offset + 4)
                 kind: str = "Classe" if isinstance(node, ast.ClassDef) else "Fonction"
                 inserts.append((first_stmt.lineno - 1, f'{indent}"""{kind} {node.name}."""'))
-
     if not inserts:
         return False
     for line_idx, doc_line in sorted(inserts, key=lambda x: x[0], reverse=True):
@@ -73,7 +70,6 @@ def check_file(filepath: str, check_docstrings: bool = True) -> List[str]:
         errors.append(f"{rel}:1: en-tête SPDX GPL-3.0-or-later manquant")
     if TRIPLE_BT in src:
         errors.append(f"{rel}:1: triple backtick littéral interdit")
-
     if not check_docstrings:
         return errors
     tree = ast.parse(src, filename=rel)
@@ -92,7 +88,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--fix-spdx", action="store_true")
     parser.add_argument("--fix-docstrings", action="store_true")
     args, _ = parser.parse_known_args(argv)
-
     all_errors: List[str] = []
     for fp in iter_project_python_files():
         rel: str = os.path.relpath(fp, ROOT_DIR).replace("\\", "/")
@@ -106,12 +101,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.fix_docstrings and not is_test_file:
             _auto_insert_missing_docstrings(fp)
         all_errors.extend(check_file(fp, check_docstrings=not is_test_file))
-
     if all_errors:
         for err in all_errors:
             print(f"[ERREUR REGLE] {err}", flush=True)
         return 1
-    print("[OK] Toutes les règles de code sont respectées sur l'ensemble du projet.", flush=True)
+    print("[OK] Toutes les règles de code sont respectées sur AnonVault.", flush=True)
     return 0
 
 

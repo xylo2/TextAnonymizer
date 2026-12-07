@@ -12,6 +12,9 @@ Classes exposées par `from text_anonymizer import ...` :
 - `SensitiveTextMasker` : moteur de masquage contextuel multi-passes.
 - `DeanonVaultManager` : gestionnaire du coffre local de réversibilité JSON.
 - `DocumentDeanonymizer` : moteur de restitution nominative sans collisions en cascade.
+- `PdfVisualRedactor` : caviardage visuel irréversible des pièces PDF via PyMuPDF.
+- `TechnicalLogSanitizer` : masquage des identités et coordonnées dans les journaux techniques.
+- `AiFollowupPromptBuilder` : extraction des demandes IA et génération de requêtes de suivi.
 
 ## 2. Configuration (`text_anonymizer.config.AnonymizerConfig`)
 Dataclass initialisant par défaut les dictionnaires embarqués dans `text_anonymizer/data/` :
@@ -32,6 +35,7 @@ Dataclass initialisant par défaut les dictionnaires embarqués dans `text_anony
 - `extra_locations: List[str]` : communes ou lieux supplémentaires à masquer.
 - `known_first_names`, `masked_locations`, `surname_collisions`, `excluded_words: Set[str]` :
   ensembles normalisés (minuscules sans accents) alimentés automatiquement au démarrage.
+
 ## 3. Façade principale (`text_anonymizer.engine.TextAnonymizer`)
 - `TextAnonymizer(config: Optional[AnonymizerConfig] = None, rules: Optional[Dict[str, str]] = None, vault_path: str = "", numbered_placeholders: bool = False)` :
   - Initialise la configuration, charge les règles fichiers et inline (`rules`), ouvre le coffre
@@ -59,7 +63,16 @@ Dataclass initialisant par défaut les dictionnaires embarqués dans `text_anony
   applique une liste de propositions `{"token": str, "proposed": str, "apply": bool}` en triant par
   longueur décroissante et en isolant chaque substitution par sentinelle `\x00DEANON_SLOT_N\x00`.
 
-## 5. Primitives utilitaires (`text_anonymizer.text_ops`)
+## 5. Caviardage PDF, journaux et suivi IA
+- `PdfVisualRedactor(config: Optional[AnonymizerConfig] = None, output_dir: str = "", extra_terms: Optional[Iterable[str]] = None)` :
+  `redact_pdf_file(pdf_path, dest_path, base_terms=None) -> int` et `redact_directory(sources_dir, extra_files=None, ignored_dirs=None) -> Tuple[int, int, str]`.
+- `TechnicalLogSanitizer(rule_files: Optional[Iterable[str]] = None, inline_rules: Optional[Dict[str, str]] = None)` :
+  `sanitize_line(line: str) -> str`.
+- `AiFollowupPromptBuilder.extract_ai_requests(raw_ai_text, max_items=8) -> List[str]`,
+  `build_followup_prompt(raw_ai_text, new_batch_files=None, extra_notes="") -> str`,
+  `list_recent_batch_files(results_dir, limit=10) -> List[str]`.
+
+## 6. Primitives utilitaires (`text_anonymizer.text_ops`)
 - `normalize_word(word: str) -> str`, `normalize_identifier(identifier: str) -> str`,
   `normalize_fr_phone(raw_val: str) -> str`, `normalize_any_phone(raw_phone: str) -> str`,
   `atomic_write_text(target_path: str, content: str, encoding: str = "utf-8") -> None`.
