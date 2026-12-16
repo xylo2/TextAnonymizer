@@ -1,6 +1,6 @@
 # TextAnonymizer (`text_anonymizer`)
 
-[![Tests Ubuntu & Windows](https://github.com/xylo2/TextAnonymizer/actions/workflows/ci.yml/badge.svg)](https://github.com/xylo2/TextAnonymizer/actions/workflows/ci.yml)
+[![Tests Ubuntu & Windows](https://github.com/xylo2/TextAnonymizer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/xylo2/TextAnonymizer/actions/workflows/ci.yml)
 
 Librairie Python **100 % locale, hors-ligne et sans dépendance externe** (stdlib pure)
 dédiée au masquage contextuel des données personnelles (identités, téléphones,
