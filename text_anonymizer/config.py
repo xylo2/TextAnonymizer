@@ -58,9 +58,10 @@ class AnonymizerConfig:
         """Charge les lexiques et compile les dates personnalisées."""
         self.load_external_lists()
         if self.masked_birth_dates and self.custom_birth_date_pattern is None:
-            self.custom_birth_date_pattern = (
-                self._compile_custom_dates_pattern(self.masked_birth_dates)
+            self.custom_birth_date_pattern = self._compile_custom_dates_pattern(
+                self.masked_birth_dates
             )
+
     def load_external_lists(self) -> None:
         """Charge les dictionnaires de prénoms, villes, collisions et exclusions."""
         if not self.known_first_names:
@@ -72,9 +73,7 @@ class AnonymizerConfig:
             if norm:
                 self.masked_locations.add(norm)
         if not self.surname_collisions:
-            self.surname_collisions = self._load_word_set(
-                self.surname_collisions_file
-            )
+            self.surname_collisions = self._load_word_set(self.surname_collisions_file)
         if not self.excluded_words:
             self.excluded_words = self._load_word_set(self.excluded_words_file)
 
@@ -102,9 +101,7 @@ class AnonymizerConfig:
         patterns: List[str] = []
         for raw_d in dates_list:
             m_fr = re.fullmatch(r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})", raw_d)
-            m_iso = re.fullmatch(
-                r"(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})", raw_d
-            )
+            m_iso = re.fullmatch(r"(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})", raw_d)
             if m_fr:
                 dd, mm, yyyy = (
                     m_fr.group(1).zfill(2),
@@ -121,12 +118,14 @@ class AnonymizerConfig:
                 continue
             d_pat: str = str(int(dd)) if int(dd) >= 10 else f"0?{int(dd)}"
             m_pat: str = str(int(mm)) if int(mm) >= 10 else f"0?{int(mm)}"
-            patterns.extend([
-                rf"{d_pat}[/\-.\s]{m_pat}[/\-.\s]{yyyy}",
-                rf"{yyyy}[/\-.\s]{m_pat}[/\-.\s]{d_pat}",
-                rf"{yyyy}{mm}{dd}",
-                rf"{dd}{mm}{yyyy}",
-            ])
+            patterns.extend(
+                [
+                    rf"{d_pat}[/\-.\s]{m_pat}[/\-.\s]{yyyy}",
+                    rf"{yyyy}[/\-.\s]{m_pat}[/\-.\s]{d_pat}",
+                    rf"{yyyy}{mm}{dd}",
+                    rf"{dd}{mm}{yyyy}",
+                ]
+            )
         if not patterns:
             return None
         return re.compile(rf"(?<!\d)(?:{'|'.join(patterns)})(?!\d)")

@@ -52,13 +52,25 @@ class ResidualNameScanner:
         r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç-]{1,25})\b"
     )
     MASKED_PREFIXES: Tuple[str, ...] = (
-        "TEL_", "EMAIL_", "AUTRE_", "CONTACT_MAIL_", "LIEU_MASQUE",
-        "URL_MASQUEE", "ADRESSE_MASQUEE", "NUM_SECU", "IBAN_", "BIC_",
-        "ID_FRANCE", "NUM_ALLOCATAIRE", "NUM_FISCAL", "PERSONNAGE_",
+        "TEL_",
+        "EMAIL_",
+        "AUTRE_",
+        "CONTACT_MAIL_",
+        "LIEU_MASQUE",
+        "URL_MASQUEE",
+        "ADRESSE_MASQUEE",
+        "NUM_SECU",
+        "IBAN_",
+        "BIC_",
+        "ID_FRANCE",
+        "NUM_ALLOCATAIRE",
+        "NUM_FISCAL",
+        "PERSONNAGE_",
     )
     COMPOUND_PLACE_PARTICLES = AuditLexicons.COMPOUND_PLACE_PARTICLES
     COMMON_FRENCH_STOPWORDS = AuditLexicons.COMMON_FRENCH_STOPWORDS
     AMBIGUOUS_FIRST_NAMES = AuditLexicons.AMBIGUOUS_FIRST_NAMES
+
     def __init__(self, config: Any, rules: ContactRulesLoader) -> None:
         """Initialise l'analyseur avec la configuration et les règles."""
         self.config: Any = config
@@ -121,6 +133,7 @@ class ResidualNameScanner:
             first_cap: str = self.format_first_name_case(next(iter(tokens)))
             return (f"{first_cap} {disp_known[:1].upper()}.", disp_known)
         return (f"{disp_known[:1].upper()}.", disp_known)
+
     def is_truncated_place_fragment(self, cleaned: str) -> bool:
         """Détecte un fragment de toponyme composé tronqué."""
         if "-" not in cleaned:
@@ -175,6 +188,7 @@ class ResidualNameScanner:
             normalize_word(f"{p1} {p2}") not in self.rules.full_targets
             and normalize_word(f"{p2} {p1}") not in self.rules.full_targets
         )
+
     def is_entry_still_valid(self, display_name: str) -> bool:
         """Vérifie si une entrée déjà présente dans l'état JSON reste valide."""
         tokens: List[str] = display_name.strip().split()

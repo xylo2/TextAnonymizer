@@ -3,7 +3,7 @@
 """Compilation des motifs d'identités et résolution des correspondances."""
 
 import re
-from typing import Dict, List, Optional, Pattern
+from typing import Any, Dict, List, Optional, Pattern
 from text_anonymizer.text_ops import normalize_word
 
 _TITLES_P: str = (
@@ -14,41 +14,49 @@ _TITLES_P: str = (
 )
 _CAP_W: str = (
     r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]"
-    r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'\-]+"
+    r"(?:['\u2019][A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ])?"
+    r"[a-zéèêëàâäîïôöùûüçãõáíóú]"
+    r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚéèêëàâäîïôöùûüçãõáíóú'-]*"
 )
-_UP_W: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]{2,25}"
+_UP_W: str = (
+    r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ]"
+    r"(?:['\u2019][A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ])?"
+    r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇÃÕÁÍÓÚ-]{1,25}"
+)
 _PART_P: str = (
     r"(?:(?:[Dd]e|[Dd]u|[Dd]es|[Dd]o|[Dd]os|[Dd]as|[Ll]e|[Ll]a|[Ll]es|"
-    r"[Vv]an|[Vv]on|[Dd]a|[Dd]i)[ \t]+){1,2}"
+    r"[Vv]an|[Vv]on|[Dd]a|[Dd]i|[Bb]en|[Ee]l|[Aa]l)[ \t]+){1,2}"
 )
-_SUR_P: str = rf"(?:{_PART_P})?{_CAP_W}"
+_SUR_P: str = rf"(?:{_PART_P})?(?:{_CAP_W}|{_UP_W})"
+_ANY_SUR: str = rf"(?:{_CAP_W}|{_UP_W})"
 
 
 def build_identity_regexes() -> Dict[str, Pattern[str]]:
     """Compile les expressions régulières de détection de personnes."""
     return {
         "tfl": re.compile(
-            rf"\b({_TITLES_P})[ \t]+({_CAP_W}(?:[ \t]+{_CAP_W})?)[ \t]+({_SUR_P})\b"
+            rf"\b({_TITLES_P})[ \t]+({_CAP_W}(?:[ \t]+{_CAP_W})?)"
+            rf"[ \t]+({_SUR_P})\b"
         ),
         "tl": re.compile(rf"\b({_TITLES_P})[ \t]+({_SUR_P})\b"),
-        "fdu": re.compile(rf"\b({_CAP_W})[ \t]+({_UP_W})[ \t]+({_UP_W})\b"),
+        "fdu": re.compile(
+            rf"\b({_CAP_W}(?:[ \t]+{_CAP_W})?)[ \t]+({_UP_W})[ \t]+({_UP_W})\b"
+        ),
         "fl": re.compile(
-            rf"(?<![A-Za-zÀ-ÿ])(?:({_CAP_W}[ \t]+{_CAP_W})[ \t]+({_CAP_W})|"
-            rf"({_CAP_W})[ \t]+({_CAP_W})|({_CAP_W})_({_CAP_W}))(?![A-Za-zÀ-ÿ])"
+            rf"(?<![A-Za-zÀ-ÿ])(?:({_CAP_W}[ \t]+{_CAP_W})[ \t]+({_ANY_SUR})|"
+            rf"({_CAP_W})[ \t]+({_ANY_SUR})|({_CAP_W})_({_ANY_SUR}))(?![A-Za-zÀ-ÿ])"
         ),
         "lf": re.compile(
-            rf"(?<![A-Za-zÀ-ÿ])({_UP_W}(?:[ \t]+(?:DE|DU|DES|LE|LA|LES|VAN|"
-            rf"VON|DA|DI|[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]{{2,25}}))*)[ \t_]+({_CAP_W})(?![A-Za-zÀ-ÿ])"
+            rf"(?<![A-Za-zÀ-ÿ])({_UP_W}(?:[ \t]+{_UP_W}){{0,2}})"
+            rf"(?:,[ \t]*|[ \t_]+)({_CAP_W}(?:[ \t-]{_CAP_W})?)(?![A-Za-zÀ-ÿ])"
         ),
-        "ini": re.compile(
-            rf"\b([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])\.[ \t]+({_UP_W}|{_CAP_W})\b"
-        ),
+        "ini": re.compile(rf"\b([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])\.[ \t]*({_UP_W}|{_CAP_W})\b"),
     }
 
 
 def format_surname_initials(last_name: str) -> str:
     """Formate les initiales d'un nom composé ou à apostrophe."""
-    parts: List[str] = [p for p in re.split(r"[\s\-]+", last_name.strip()) if p]
+    parts: List[str] = [p for p in re.split(r"[\s-]+", last_name.strip()) if p]
     initials: List[str] = []
     ap_rx = r"^([A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])(['\u2019])([A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ])"
     for part in parts:
@@ -59,43 +67,45 @@ def format_surname_initials(last_name: str) -> str:
         else:
             initials.append(f"{part[:1].upper()}.")
     return " ".join(initials)
+
+
 def is_blocked_surname(
-    masker: object,
+    masker: Any,
     token: str,
     check_common: bool = False,
     allow_upper_collision: bool = False,
 ) -> bool:
     """Indique si un nom candidat est protégé contre le masquage."""
     nl: str = normalize_word(token)
-    is_up_coll: bool = (
-        allow_upper_collision
-        and token.isupper()
-        and nl in masker.config.surname_collisions  # type: ignore[attr-defined]
+    colls = masker.config.surname_collisions
+    is_up_coll: bool = allow_upper_collision and token.isupper() and nl in colls
+    in_extra: bool = nl.upper() in masker.EXTRA_SAFE_UPPER and not is_up_coll
+    is_coll: bool = nl in colls and not is_up_coll
+    is_loc: bool = nl in masker.config.masked_locations and not (
+        allow_upper_collision and token.isupper()
     )
-    in_extra: bool = nl.upper() in masker.EXTRA_SAFE_UPPER and not is_up_coll  # type: ignore[attr-defined]
-    is_coll: bool = nl in masker.config.surname_collisions and not is_up_coll  # type: ignore[attr-defined]
     return (
-        nl.upper() in masker.SAFE_UPPER_WORDS  # type: ignore[attr-defined]
+        nl.upper() in masker.SAFE_UPPER_WORDS
         or in_extra
-        or nl in masker.config.excluded_words  # type: ignore[attr-defined]
+        or nl in masker.config.excluded_words
         or is_coll
-        or nl in masker.config.masked_locations  # type: ignore[attr-defined]
-        or masker._is_known_first_name(token)  # type: ignore[attr-defined]
-        or (check_common and nl in masker.rules.COMMON_WORD_COLLISIONS)  # type: ignore[attr-defined]
+        or is_loc
+        or masker._is_known_first_name(token)
+        or (check_common and nl in masker.rules.COMMON_WORD_COLLISIONS)
     )
 
 
-def format_title_first_last(masker: object, match: re.Match) -> Optional[str]:
+def format_title_first_last(masker: Any, match: re.Match) -> Optional[str]:
     """Formate une correspondance Civilité + Prénom(s) + Nom."""
     title, firsts, last = match.group(1), match.group(2), match.group(3)
-    f_toks: List[str] = [t for t in re.split(r"[\s\-]+", firsts) if t]
+    f_toks: List[str] = [t for t in re.split(r"[\s-]+", firsts) if t]
     last_n: str = normalize_word(next(reversed(last.split())))
-    blocked = masker.SAFE_UPPER_WORDS | masker.EXTRA_SAFE_UPPER  # type: ignore[attr-defined]
+    blocked = masker.SAFE_UPPER_WORDS | masker.EXTRA_SAFE_UPPER
     if (
         not f_toks
-        or not masker._is_known_first_name(next(iter(f_toks)))  # type: ignore[attr-defined]
+        or not masker._is_known_first_name(next(iter(f_toks)))
         or last_n.upper() in blocked
-        or last_n in masker.config.excluded_words  # type: ignore[attr-defined]
+        or last_n in masker.config.excluded_words
     ):
         return None
     l_init: str = format_surname_initials(last)
@@ -103,58 +113,82 @@ def format_title_first_last(masker: object, match: re.Match) -> Optional[str]:
         mid: str = " ".join(f"{p[:1].upper()}." for p in f_toks[1:])
         return f"{title} {next(iter(f_toks))} {mid} {l_init}"
     return f"{title} {firsts} {l_init}"
-def format_first_last_pair(masker: object, match: re.Match) -> Optional[str]:
+
+
+def format_first_last_pair(masker: Any, match: re.Match) -> Optional[str]:
     """Formate une correspondance Prénom(s) + Nom."""
     firsts: str = match.group(1) or match.group(3) or match.group(5) or ""
     last: str = match.group(2) or match.group(4) or match.group(6) or ""
     sep: str = "_" if "_" in match.group(0) else " "
     core_l: str = next(reversed(last.split()))
+    verbs = masker.VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME
     if (
         is_blocked_surname(masker, core_l, allow_upper_collision=True)
-        or normalize_word(core_l) in masker.VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME  # type: ignore[attr-defined]
+        or normalize_word(core_l) in verbs
     ):
         return None
     l_init: str = format_surname_initials(last)
     if " " in firsts and len(firsts.split(" ")) == 2:
         p1, p2 = firsts.split(" ")
-        if masker._is_known_first_name(p2) or (  # type: ignore[attr-defined]
-            masker._is_known_first_name(p1)  # type: ignore[attr-defined]
-            and normalize_word(p2) not in masker.rules.auto_surnames  # type: ignore[attr-defined]
+        auto_s = masker.rules.auto_surnames
+        if masker._is_known_first_name(p2) or (
+            masker._is_known_first_name(p1)
+            and normalize_word(p2) not in auto_s
             and not p2.isupper()
         ):
             return f"{p1} {p2} {l_init}"
-    if masker._is_known_first_name(firsts):  # type: ignore[attr-defined]
+    if masker._is_known_first_name(firsts):
         return f"{firsts}{sep}{l_init}"
     return None
 
 
-def resolve_identity_match(
-    masker: object, match: re.Match, kind: str
-) -> Optional[str]:
+def _format_last_first_pair(masker: Any, match: re.Match) -> Optional[str]:
+    """Formate une correspondance NOM(S) + Prénom(s) (ex: LE GALL Ronan)."""
+    last_u, first = match.group(1), match.group(2)
+    sep: str = "_" if "_" in match.group(0) else " "
+    last_toks: List[str] = [t for t in last_u.split() if t]
+    f_toks: List[str] = [t for t in re.split(r"[\s-]+", first) if t]
+    f_first: str = next(iter(f_toks), first)
+    if not last_toks or not masker._is_known_first_name(f_first):
+        return None
+    for tok in last_toks:
+        if is_blocked_surname(masker, tok, allow_upper_collision=True):
+            return None
+    if len(f_toks) >= 2 and " " in first:
+        mid: str = " ".join(f"{p[:1].upper()}." for p in f_toks[1:])
+        return f"{f_first} {mid} {format_surname_initials(last_u)}"
+    first_fmt: str = (
+        f"{first[:1].upper()}{first[1:].lower()}" if first.isupper() else first
+    )
+    return f"{first_fmt}{sep}{format_surname_initials(last_u)}"
+
+
+def resolve_identity_match(masker: Any, match: re.Match, kind: str) -> Optional[str]:
     """Résout une correspondance regex d'identité selon sa catégorie."""
     if kind == "tfl":
         return format_title_first_last(masker, match)
     if kind == "fl":
         return format_first_last_pair(masker, match)
+    if kind == "lf":
+        return _format_last_first_pair(masker, match)
     if kind == "tl":
         title, last = match.group(1), match.group(2)
         if not is_blocked_surname(masker, next(reversed(last.split()))):
             return f"{title} {format_surname_initials(last)}"
     elif kind == "fdu":
         first, l1, l2 = match.group(1), match.group(2), match.group(3)
+        f_toks: List[str] = [t for t in first.split() if t]
         if (
-            masker._is_known_first_name(first)  # type: ignore[attr-defined]
-            and not is_blocked_surname(masker, l1)
-            and not is_blocked_surname(masker, l2)
+            masker._is_known_first_name(first)
+            and not is_blocked_surname(masker, l1, allow_upper_collision=True)
+            and not is_blocked_surname(masker, l2, allow_upper_collision=True)
         ):
-            return f"{first} {l1[:1].upper()}. {l2[:1].upper()}."
-    elif kind == "lf":
-        last_u, first = match.group(1), match.group(2)
-        sep: str = "_" if "_" in match.group(0) else " "
-        f_tok: str = next(iter(last_u.split()))
-        f_first: str = next(iter(re.split(r"[\s\-]+", first)), first)
-        if not is_blocked_surname(masker, f_tok) and masker._is_known_first_name(f_first):  # type: ignore[attr-defined]
-            return f"{first}{sep}{f_tok[:1].upper()}."
+            f_fmt: str = (
+                f"{f_toks[0]} {' '.join(f'{p[:1].upper()}.' for p in f_toks[1:])}"
+                if len(f_toks) >= 2
+                else first
+            )
+            return f"{f_fmt} {l1[:1].upper()}. {l2[:1].upper()}."
     elif kind == "ini":
         ini, last = match.group(1), match.group(2)
         if not is_blocked_surname(masker, last, check_common=True):

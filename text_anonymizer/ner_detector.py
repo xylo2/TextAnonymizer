@@ -8,9 +8,7 @@ from text_anonymizer.config import AnonymizerConfig
 from text_anonymizer.lexicons import MaskerLexicons
 from text_anonymizer.text_ops import normalize_word
 
-_NAME_TOK: str = (
-    r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{1,28}"
-)
+_NAME_TOK: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]{1,28}"
 _UPPER_TOK: str = r"[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ'\-]{2,28}"
 _TITLE_PREFIX: str = (
     r"(?:M\.|Mr\.?|Mme\.?|Mlle\.?|Monsieur|Madame|Mademoiselle|"
@@ -63,12 +61,17 @@ class ContextualIdentityDetector:
         if norm in self.config.excluded_words or norm in self.config.masked_locations:
             return False
         return True
+
     def _mask_title_match(self, match: re.Match) -> str:
         """Remplace 'Civilité [Prénom] Nom' par 'Civilité [Prénom] N.'."""
         title: str = match.group("title")
         w1: str = match.group("w1")
         w2: Optional[str] = match.group("w2")
-        if w2 and normalize_word(w1) in self.config.known_first_names and self._is_valid_surname(w2, allow_upper_collision=True):
+        if (
+            w2
+            and normalize_word(w1) in self.config.known_first_names
+            and self._is_valid_surname(w2, allow_upper_collision=True)
+        ):
             alias: str = f"{title} {w1} {w2[0].upper()}."
         elif self._is_valid_surname(w1):
             alias = f"{title} {w1[0].upper()}."
@@ -88,7 +91,10 @@ class ContextualIdentityDetector:
             return match.group(0)
         if not self._is_valid_surname(last, allow_upper_collision=True):
             return match.group(0)
-        if normalize_word(last) in self.config.surname_collisions and not last.isupper():
+        if (
+            normalize_word(last) in self.config.surname_collisions
+            and not last.isupper()
+        ):
             return match.group(0)
         alias: str = f"{first} {last[0].upper()}."
         if self._stat_cb:
@@ -101,7 +107,9 @@ class ContextualIdentityDetector:
         """Remplace 'NOM Prénom' par 'Prénom N.' si le prénom est connu."""
         last: str = match.group("last")
         first: str = match.group("first")
-        if normalize_word(first) not in self.config.known_first_names or not self._is_valid_surname(last):
+        if normalize_word(
+            first
+        ) not in self.config.known_first_names or not self._is_valid_surname(last):
             return match.group(0)
         alias: str = f"{first} {last[0].upper()}."
         if self._stat_cb:

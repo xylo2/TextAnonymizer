@@ -10,9 +10,7 @@ class DocumentDeanonymizer:
     """Applique les remplacements nominatifs sans collisions en cascade."""
 
     @staticmethod
-    def apply_replacements_to_text(
-        text: str, proposals: List[Dict[str, Any]]
-    ) -> str:
+    def apply_replacements_to_text(text: str, proposals: List[Dict[str, Any]]) -> str:
         """Remplace chaque jeton actif via des sentinelles nulles."""
         active: List[Tuple[str, str]] = [
             (str(it["token"]), str(it["proposed"]).strip())
@@ -34,9 +32,7 @@ class DocumentDeanonymizer:
                 pat = re.compile(
                     rf"(?<![A-Za-zÀ-ÿ0-9]){re.escape(tok)}(?![A-Za-zÀ-ÿ0-9])"
                 )
-                new_res, n_sub = pat.subn(
-                    lambda _m, s=slot_marker: s, result
-                )
+                new_res, n_sub = pat.subn(lambda _m, s=slot_marker: s, result)
                 if n_sub > 0:
                     slot_values.append(real_val)
                     result = new_res

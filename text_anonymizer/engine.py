@@ -44,9 +44,7 @@ class TextAnonymizer:
         if hasattr(self, "masker"):
             self.masker.compile_patterns()
 
-    def anonymize(
-        self, text: str, stats: Optional[Dict[str, int]] = None
-    ) -> str:
+    def anonymize(self, text: str, stats: Optional[Dict[str, int]] = None) -> str:
         """Anonymise un texte brut et retourne la version protégée."""
         return self.masker.anonymize_text(text, stats_collector=stats)
 

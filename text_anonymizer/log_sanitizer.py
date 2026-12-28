@@ -12,10 +12,12 @@ class TechnicalLogSanitizer:
     """Masque identités, coordonnées et identifiants sensibles dans les logs."""
 
     _EMAIL_RE = re.compile(
-        r"[A-Za-z0-9](?:[A-Za-z0-9.%+\-]*[A-Za-z0-9])?@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"
+        r"[A-Za-z0-9](?:[A-Za-z0-9.%+\-]*[A-Za-z0-9])?"
+        r"@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"
     )
     _PHONE_RE = re.compile(
-        r"(?<!\d)(?:(?:\+|00)\s*[1-9]\d{0,2}[\s.\-]*|0\s*[1-9])(?:[\s.\-]*\d){6,12}(?!\d)"
+        r"(?<!\d)(?:(?:\+|00)\s*[1-9]\d{0,2}[\s.\-]*|0\s*[1-9])"
+        r"(?:[\s.\-]*\d){6,12}(?!\d)"
     )
     _IBAN_RE = re.compile(
         r"[A-Z]{2}\d{2}(?:[\s\-]?[A-Z0-9]{4}){2,7}(?:[\s\-]?[A-Z0-9]{1,3})?"
@@ -26,7 +28,8 @@ class TechnicalLogSanitizer:
     )
     _BRACKET_NAME_RE = re.compile(
         r"\[\s*([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç'\-]+"
-        r"(?:[\s_]+[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]*){1,3})\s*\]"
+        r"(?:[\s_]+[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
+        r"[A-Za-zÉÈÊËÀÂÄÎÏÔÖÙÛÜÇéèêëàâäîïôöùûüç'\-]*){1,3})\s*\]"
     )
 
     def __init__(
@@ -65,6 +68,7 @@ class TechnicalLogSanitizer:
                 self._coord_map[norm_k] = alias
         elif len(target) >= 3:
             raw_names[target] = alias
+
     def _load_rules(
         self, rule_files: Iterable[str], inline_rules: Dict[str, str]
     ) -> None:
@@ -91,7 +95,8 @@ class TechnicalLogSanitizer:
 
     @staticmethod
     def _replace_isolated_match(text: str, pat: re.Pattern[str], alias: str) -> str:
-        """Remplace une correspondance uniquement si elle n'est pas collée à des lettres/chiffres."""
+        """Remplace une correspondance isolée des lettres/chiffres."""
+
         def _sub(match: re.Match[str]) -> str:
             """Vérifie les bornes alphanumériques autour de la correspondance."""
             s_idx, e_idx = match.span()
@@ -112,7 +117,7 @@ class TechnicalLogSanitizer:
         return f"[{first_tok} {last_init}.]"
 
     def sanitize_line(self, line: str) -> str:
-        """Retourne la ligne débarrassée des identités, e-mails, téléphones et NIR."""
+        """Retourne la ligne débarrassée des identités, coordonnées et NIR."""
         if not line:
             return line
         res: str = line

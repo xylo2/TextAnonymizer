@@ -55,6 +55,7 @@ class SensitiveTextMasker:
         self.upper_surnames_regex: Optional[Pattern[str]] = None
         self.identity_regexes: Dict[str, Pattern[str]] = {}
         self.locations_regex: Optional[Pattern[str]] = None
+
     def _bump_stat(self, key: str, count: int = 1):
         """Incrémente un compteur statistique thread-local."""
         stats = getattr(self._stats_local, "active", None)
@@ -72,9 +73,7 @@ class SensitiveTextMasker:
         """Retourne un jeton numéroté ou statique selon la configuration."""
         clean_orig: str = original_val.strip()
         if self.vault is not None and self.config.numbered_placeholders:
-            return self.vault.get_or_create_numbered_token(
-                prefix, clean_orig, category
-            )
+            return self.vault.get_or_create_numbered_token(prefix, clean_orig, category)
         self._record_vault(static_tag, clean_orig, category)
         return static_tag
 
@@ -88,12 +87,11 @@ class SensitiveTextMasker:
         stat_key: str,
     ):
         """Applique une regex, incrémente les stats et nourrit le coffre."""
+
         def _repl(m: re.Match):
             """Remplace une correspondance regex et incrémente le compteur."""
             self._bump_stat(stat_key)
-            return self._mask_entity_value(
-                m.group(0), static_tag, prefix, category
-            )
+            return self._mask_entity_value(m.group(0), static_tag, prefix, category)
 
         return rx.sub(_repl, text)
 
@@ -118,6 +116,7 @@ class SensitiveTextMasker:
         self.dynamic_tokens[key] = token
         self._record_vault(token, raw_val.strip(), "Coordonnée")
         return token
+
     @staticmethod
     def _normalize_fast_key(raw_text: str):
         """Normalise une cible en aplatissant espaces, tirets et apostrophes."""
@@ -132,18 +131,17 @@ class SensitiveTextMasker:
             return True
         if "-" in norm:
             parts: List[str] = [p for p in norm.split("-") if p]
-            if len(parts) not in {0, 1} and self.rules.is_first_name(next(iter(parts))):
+            if len(parts) > 1 and self.rules.is_first_name(next(iter(parts))):
                 return True
         sub_toks: List[str] = [p for p in re.split(r"[\s_]+", norm) if p]
         if len(sub_toks) == 2:
             f_sub, s_sub = sub_toks
-            if self._is_known_first_name(f_sub) and s_sub not in (
-                self.config.excluded_words | self.config.masked_locations
-            ):
+            blocked = self.config.excluded_words | self.config.masked_locations
+            if self._is_known_first_name(f_sub) and s_sub not in blocked:
                 return True
         return (
             not self.config.known_first_names
-            and len(norm) not in {0, 1}
+            and len(norm) > 1
             and norm not in self.config.masked_locations
         )
 
@@ -154,36 +152,53 @@ class SensitiveTextMasker:
         for target, alias in self.rules.keyword_to_alias.items():
             clean_t: str = target.strip()
             norm_t: str = normalize_word(clean_t)
-            if len(norm_t) not in {0, 1, 2} and norm_t.upper() not in self.SAFE_UPPER_WORDS:
+            if len(norm_t) > 2 and norm_t.upper() not in self.SAFE_UPPER_WORDS:
                 self.fast_replacer_map[norm_t] = alias
                 self.fast_replacer_map[self._normalize_fast_key(clean_t)] = alias
                 raw_targets.append(clean_t)
         if raw_targets:
-            pats = [
-                "".join(DocumentTextUtils.char_to_ocr_regex(ch) for ch in t)
-                for t in sorted(set(raw_targets), key=lambda s: (-len(s), s.lower()))
-            ]
+            pats: List[str] = []
+            for t in sorted(set(raw_targets), key=lambda s: (-len(s), s.lower())):
+                pats.append(
+                    "".join(DocumentTextUtils.char_to_ocr_regex(ch) for ch in t)
+                )
             self.fast_replacer_regex = re.compile(
                 rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(pats)})(?![A-Za-zÀ-ÿ0-9])",
                 re.IGNORECASE,
             )
+
     def compile_patterns(self):
         """Compile les automates regex OCR, civilités, paires et localités."""
         self._compile_rule_targets()
         if self.rules.auto_surnames:
-            up_surs = sorted({s.upper() for s in self.rules.auto_surnames if len(s) not in {0, 1, 2, 3}}, key=lambda s: (-len(s), s))
+            up_surs = sorted(
+                {s.upper() for s in self.rules.auto_surnames if len(s) > 3},
+                key=lambda s: (-len(s), s),
+            )
             if up_surs:
-                self.upper_surnames_regex = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(re.escape(s) for s in up_surs)})(?![A-Za-zÀ-ÿ0-9])")
-        all_dates: List[str] = list(self.config.masked_birth_dates) + sorted(self.rules.extra_sensitive_dates)
+                joined_s: str = "|".join(re.escape(s) for s in up_surs)
+                self.upper_surnames_regex = re.compile(
+                    rf"(?<![A-Za-zÀ-ÿ0-9])(?:{joined_s})(?![A-Za-zÀ-ÿ0-9])"
+                )
+        all_dates: List[str] = list(self.config.masked_birth_dates) + sorted(
+            self.rules.extra_sensitive_dates
+        )
         if all_dates:
-            self.config.custom_birth_date_pattern = AnonymizerConfig._compile_custom_dates_pattern(all_dates)
+            self.config.custom_birth_date_pattern = (
+                AnonymizerConfig._compile_custom_dates_pattern(all_dates)
+            )
         self.identity_regexes = build_identity_regexes()
         if self.config.masked_locations:
             loc_key: FrozenSet[str] = frozenset(self.config.masked_locations)
             if loc_key not in _LOCATIONS_REGEX_CACHE:
-                trie_p: str = DocumentTextUtils.build_ocr_tolerant_trie_regex(sorted(loc_key))
+                trie_p: str = DocumentTextUtils.build_ocr_tolerant_trie_regex(
+                    sorted(loc_key)
+                )
                 if trie_p:
-                    _LOCATIONS_REGEX_CACHE[loc_key] = re.compile(rf"(?<![A-Za-zÀ-ÿ0-9])(?:{trie_p})(?![A-Za-zÀ-ÿ0-9])", re.IGNORECASE)
+                    _LOCATIONS_REGEX_CACHE[loc_key] = re.compile(
+                        rf"(?<![A-Za-zÀ-ÿ0-9])(?:{trie_p})(?![A-Za-zÀ-ÿ0-9])",
+                        re.IGNORECASE,
+                    )
             self.locations_regex = _LOCATIONS_REGEX_CACHE.get(loc_key)
         self.regex_compiled = True
 
@@ -201,7 +216,9 @@ class SensitiveTextMasker:
     def _split_glued_first_upper(self, match: re.Match):
         """Sépare un prénom collé à un NOM en majuscules si connu."""
         first_part, upper_part = match.group(1), match.group(2)
-        return f"{first_part} {upper_part}" if self._is_known_first_name(first_part) else match.group(0)
+        if self._is_known_first_name(first_part):
+            return f"{first_part} {upper_part}"
+        return match.group(0)
 
     def _replace_identity_match(self, match: re.Match, kind: str):
         """Masque une identité détectée selon son motif."""
@@ -228,7 +245,9 @@ class SensitiveTextMasker:
                 cache[ch] = masked_ch
         return "".join(out)
 
-    def anonymize_text(self, text: str, stats_collector: Optional[Dict[str, int]] = None):
+    def anonymize_text(
+        self, text: str, stats_collector: Optional[Dict[str, int]] = None
+    ):
         """Exécute le masquage contextuel par tranches de 16 Ko."""
         if not text:
             return text
@@ -237,10 +256,22 @@ class SensitiveTextMasker:
         prev_stats = getattr(self._stats_local, "active", None)
         self._stats_local.active = stats_collector
         try:
-            chunks: List[str] = DocumentTextUtils.split_text_chunks(text, max_chars=16384)
+            chunks: List[str] = DocumentTextUtils.split_text_chunks(
+                text, max_chars=16384
+            )
             if self.manual_only:
-                return "".join(self.fast_replacer_regex.sub(self._replace_fast_target, DocumentTextUtils.repair_mojibake(ch)) if self.fast_replacer_regex else DocumentTextUtils.repair_mojibake(ch) for ch in chunks)
-            can_cache: bool = stats_collector is None and not self.config.numbered_placeholders
+                out_m: List[str] = []
+                for ch in chunks:
+                    rep_ch: str = DocumentTextUtils.repair_mojibake(ch)
+                    if self.fast_replacer_regex:
+                        rep_ch = self.fast_replacer_regex.sub(
+                            self._replace_fast_target, rep_ch
+                        )
+                    out_m.append(rep_ch)
+                return "".join(out_m)
+            can_cache: bool = (
+                stats_collector is None and not self.config.numbered_placeholders
+            )
             return self._process_chunks_fast(chunks, can_cache)
         finally:
             self._stats_local.active = prev_stats

@@ -12,9 +12,7 @@ from text_anonymizer.rules_loader import ContactRulesLoader
 class PdfVisualRedactor:
     """Applique un caviardage noir irréversible sur des fichiers PDF."""
 
-    EMAIL_RE = re.compile(
-        r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"
-    )
+    EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
     PHONE_RE = re.compile(
         r"(?<!\d)(?:(?:\+33|0033)\s*[1-9]|0\s*[1-9])(?:[\s.\-]*\d){8}(?!\d)"
     )
@@ -73,6 +71,7 @@ class PdfVisualRedactor:
             if len(loc.strip()) >= 4:
                 terms.add(loc.strip())
         return sorted(terms, key=lambda s: (-len(s), s.lower()))
+
     def _collect_page_sensitive_strings(
         self, page_text: str, base_terms: List[str]
     ) -> List[str]:
@@ -133,7 +132,9 @@ class PdfVisualRedactor:
         seen: Set[str] = set()
         if sources_dir and os.path.isdir(sources_dir):
             for root_p, dirs, files in os.walk(sources_dir):
-                dirs[:] = [d for d in sorted(dirs) if d not in skip and not d.startswith(".")]
+                dirs[:] = [
+                    d for d in sorted(dirs) if d not in skip and not d.startswith(".")
+                ]
                 for fn in sorted(files):
                     if not fn.startswith(".") and fn.lower().endswith(".pdf"):
                         fp: str = os.path.normpath(os.path.join(root_p, fn))
@@ -156,7 +157,9 @@ class PdfVisualRedactor:
         ignored_dirs: Optional[Set[str]] = None,
     ) -> Tuple[int, int, str]:
         """Caviarde tous les PDF d'un dossier et d'une liste optionnelle."""
-        found: List[str] = self._collect_directory_pdfs(sources_dir, extra_files, ignored_dirs)
+        found: List[str] = self._collect_directory_pdfs(
+            sources_dir, extra_files, ignored_dirs
+        )
         if not found:
             return 0, 0, self.output_dir
         base_terms: List[str] = self.collect_sensitive_terms()
@@ -169,5 +172,7 @@ class PdfVisualRedactor:
                 stem, ext = os.path.splitext(base_fn)
                 base_fn = f"{stem}_{idx}{ext}"
             used_names.add(base_fn.lower())
-            total_zones += self.redact_pdf_file(pdf_p, os.path.join(self.output_dir, base_fn), base_terms)
+            total_zones += self.redact_pdf_file(
+                pdf_p, os.path.join(self.output_dir, base_fn), base_terms
+            )
         return len(found), total_zones, self.output_dir

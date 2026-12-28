@@ -26,9 +26,7 @@ class DeanonVaultManager:
         try:
             with open(self.vault_path, "r", encoding="utf-8") as f_in:
                 payload = json.load(f_in)
-            entries = (
-                payload.get("entries", {}) if isinstance(payload, dict) else {}
-            )
+            entries = payload.get("entries", {}) if isinstance(payload, dict) else {}
             if isinstance(entries, dict):
                 self._records = dict(entries)
                 for token, info in self._records.items():
@@ -66,9 +64,7 @@ class DeanonVaultManager:
         self.record_mapping(token, clean_orig, category)
         return token
 
-    def record_mapping(
-        self, token: str, original_value: str, category: str
-    ) -> None:
+    def record_mapping(self, token: str, original_value: str, category: str) -> None:
         """Enregistre une correspondance Jeton -> Valeur d'origine."""
         clean_tok: str = token.strip()
         clean_orig: str = original_value.strip()

@@ -61,15 +61,11 @@ def normalize_any_phone(raw_phone: str) -> str:
     return ""
 
 
-def atomic_write_text(
-    target_path: str, content: str, encoding: str = "utf-8"
-) -> None:
+def atomic_write_text(target_path: str, content: str, encoding: str = "utf-8") -> None:
     """Écrit un fichier texte de façon atomique avec tolérance Windows."""
     parent_dir: str = os.path.dirname(os.path.abspath(target_path))
     os.makedirs(parent_dir, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(
-        dir=parent_dir, prefix=".tmp_anon_", suffix=".txt"
-    )
+    fd, tmp_path = tempfile.mkstemp(dir=parent_dir, prefix=".tmp_anon_", suffix=".txt")
     try:
         with os.fdopen(fd, "w", encoding=encoding, newline="\n") as f_out:
             f_out.write(content)
