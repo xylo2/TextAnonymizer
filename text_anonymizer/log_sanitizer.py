@@ -124,17 +124,17 @@ class TechnicalLogSanitizer:
         for pat, alias in self._identity_rules:
             res = self._replace_isolated_match(res, pat, alias)
         res = self._BRACKET_NAME_RE.sub(self._mask_bracket_match, res)
+        res = self._replace_isolated_match(res, self._SSN_RE, "[NIR_MASQUE]")
+        res = self._replace_isolated_match(res, self._IBAN_RE, "[IBAN_MASQUE]")
         res = self._EMAIL_RE.sub(
             lambda m: self._coord_map.get(
                 normalize_identifier(m.group(0)), "[EMAIL_MASQUE]"
             ),
             res,
         )
-        res = self._PHONE_RE.sub(
+        return self._PHONE_RE.sub(
             lambda m: self._coord_map.get(
                 normalize_any_phone(m.group(0)), "[TEL_MASQUE]"
             ),
             res,
         )
-        res = self._replace_isolated_match(res, self._SSN_RE, "[NIR_MASQUE]")
-        return self._replace_isolated_match(res, self._IBAN_RE, "[IBAN_MASQUE]")
