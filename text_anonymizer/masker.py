@@ -4,14 +4,15 @@
 
 import re
 import threading
-from typing import Any, Dict, FrozenSet, List, Optional, Pattern
+from typing import Any, Dict, List, Optional, Pattern
 from text_anonymizer.chunk_pipeline import process_text_chunk
 from text_anonymizer.config import AnonymizerConfig
-from text_anonymizer.identity_matcher import (
-    build_identity_regexes,
-    resolve_identity_match,
-)
+from text_anonymizer.identity_matcher import resolve_identity_match
 from text_anonymizer.lexicons import MaskerLexicons
+from text_anonymizer.masker_compiler import (
+    compile_masker_patterns,
+    compile_rule_targets,
+)
 from text_anonymizer.rules_loader import ContactRulesLoader
 from text_anonymizer.text_ops import (
     normalize_any_phone,
@@ -19,8 +20,6 @@ from text_anonymizer.text_ops import (
     normalize_word,
 )
 from text_anonymizer.text_utils import DocumentTextUtils
-
-_LOCATIONS_REGEX_CACHE: Dict[FrozenSet[str], Pattern[str]] = {}
 
 
 class SensitiveTextMasker:
@@ -147,60 +146,11 @@ class SensitiveTextMasker:
 
     def _compile_rule_targets(self):
         """Compile les cibles explicites de substitution."""
-        self.fast_replacer_map = {}
-        raw_targets: List[str] = []
-        for target, alias in self.rules.keyword_to_alias.items():
-            clean_t: str = target.strip()
-            norm_t: str = normalize_word(clean_t)
-            if len(norm_t) > 2 and norm_t.upper() not in self.SAFE_UPPER_WORDS:
-                self.fast_replacer_map[norm_t] = alias
-                self.fast_replacer_map[self._normalize_fast_key(clean_t)] = alias
-                raw_targets.append(clean_t)
-        if raw_targets:
-            pats: List[str] = []
-            for t in sorted(set(raw_targets), key=lambda s: (-len(s), s.lower())):
-                pats.append(
-                    "".join(DocumentTextUtils.char_to_ocr_regex(ch) for ch in t)
-                )
-            self.fast_replacer_regex = re.compile(
-                rf"(?<![A-Za-zÀ-ÿ0-9])(?:{'|'.join(pats)})(?![A-Za-zÀ-ÿ0-9])",
-                re.IGNORECASE,
-            )
+        compile_rule_targets(self)
 
     def compile_patterns(self):
         """Compile les automates regex OCR, civilités, paires et localités."""
-        self._compile_rule_targets()
-        if self.rules.auto_surnames:
-            up_surs = sorted(
-                {s.upper() for s in self.rules.auto_surnames if len(s) > 3},
-                key=lambda s: (-len(s), s),
-            )
-            if up_surs:
-                joined_s: str = "|".join(re.escape(s) for s in up_surs)
-                self.upper_surnames_regex = re.compile(
-                    rf"(?<![A-Za-zÀ-ÿ0-9])(?:{joined_s})(?![A-Za-zÀ-ÿ0-9])"
-                )
-        all_dates: List[str] = list(self.config.masked_birth_dates) + sorted(
-            self.rules.extra_sensitive_dates
-        )
-        if all_dates:
-            self.config.custom_birth_date_pattern = (
-                AnonymizerConfig._compile_custom_dates_pattern(all_dates)
-            )
-        self.identity_regexes = build_identity_regexes()
-        if self.config.masked_locations:
-            loc_key: FrozenSet[str] = frozenset(self.config.masked_locations)
-            if loc_key not in _LOCATIONS_REGEX_CACHE:
-                trie_p: str = DocumentTextUtils.build_ocr_tolerant_trie_regex(
-                    sorted(loc_key)
-                )
-                if trie_p:
-                    _LOCATIONS_REGEX_CACHE[loc_key] = re.compile(
-                        rf"(?<![A-Za-zÀ-ÿ0-9])(?:{trie_p})(?![A-Za-zÀ-ÿ0-9])",
-                        re.IGNORECASE,
-                    )
-            self.locations_regex = _LOCATIONS_REGEX_CACHE.get(loc_key)
-        self.regex_compiled = True
+        compile_masker_patterns(self)
 
     def _replace_fast_target(self, match: re.Match):
         """Remplace une cible explicite par son alias."""

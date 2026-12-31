@@ -28,7 +28,6 @@ from text_anonymizer.text_ops import (
 )
 from tools.fix_docs_and_urls import cleanup_temp_files, fix_readme_urls
 
-
 class TestTextAnonymizerStandalone(unittest.TestCase):
     """Vérifie l'API autonome TextAnonymizer et la réversibilité."""
 
@@ -74,8 +73,8 @@ class TestTextAnonymizerStandalone(unittest.TestCase):
             self.assertIn("marc@exemple.fr", restored)
             self.assertIn("06 11 22 33 44", restored)
 
-    def test_rules_files_manual_only_and_primitives(self) -> None:
-        """Valide le chargement fichier, manual_only, primitives et outils."""
+    def test_rules_files_and_manual_only_mode(self) -> None:
+        """Valide le chargement fichier et le mode manual_only."""
         with tempfile.TemporaryDirectory(prefix="test_ta_rules_") as tmp_dir:
             rules_p: str = os.path.join(tmp_dir, "rules.txt")
             with open(rules_p, "w", encoding="utf-8") as f_r:
@@ -109,47 +108,50 @@ class TestTextAnonymizerStandalone(unittest.TestCase):
             )
             self.assertIn("Mail_JL", out_full)
             self.assertIn("Tel_JL", out_full)
-
-            self.assertEqual(normalize_word(""), "")
-            self.assertEqual(normalize_identifier(""), "")
-            self.assertEqual(normalize_identifier("abc"), "abc")
-            self.assertEqual(normalize_fr_phone("0033612345678"), "0612345678")
-            self.assertEqual(normalize_fr_phone("123"), "")
-            self.assertEqual(normalize_any_phone("00447911123456"), "+447911123456")
-            self.assertEqual(normalize_any_phone("abc"), "")
-
+    def test_normalization_and_atomic_write_primitives(self) -> None:
+        """Valide les primitives de normalisation et d'écriture atomique."""
+        self.assertEqual(normalize_word(""), "")
+        self.assertEqual(normalize_identifier(""), "")
+        self.assertEqual(normalize_identifier("abc"), "abc")
+        self.assertEqual(normalize_fr_phone("0033612345678"), "0612345678")
+        self.assertEqual(normalize_fr_phone("123"), "")
+        self.assertEqual(normalize_any_phone("00447911123456"), "+447911123456")
+        self.assertEqual(normalize_any_phone("abc"), "")
+        with tempfile.TemporaryDirectory(prefix="test_ta_prim_") as tmp_dir:
             out_file: str = os.path.join(tmp_dir, "atomic.txt")
             atomic_write_text(out_file, "contenu_atomique")
             with open(out_file, "r", encoding="utf-8") as f_a:
                 self.assertEqual(f_a.read(), "contenu_atomique")
 
-            vault = DeanonVaultManager()
-            self.assertEqual(
-                vault.get_or_create_numbered_token("LIEU", "   ", "Lieu"),
-                "[LIEU_MASQUE]",
-            )
-            vault.record_mapping("TOK", "TOK", "Test")
-            self.assertEqual(vault.get_all_ranked_entries(), {})
+    def test_vault_deanonymizer_and_maintenance_tools(self) -> None:
+        """Valide le coffre, la dé-anonymisation et les outils de dépôt."""
+        vault = DeanonVaultManager()
+        self.assertEqual(
+            vault.get_or_create_numbered_token("LIEU", "   ", "Lieu"),
+            "[LIEU_MASQUE]",
+        )
+        vault.record_mapping("TOK", "TOK", "Test")
+        self.assertEqual(vault.get_all_ranked_entries(), {})
 
-            restored_sent: str = DocumentDeanonymizer.apply_replacements_to_text(
-                "EMAIL_001 et EMAIL_001_BIS",
-                [
-                    {"token": "EMAIL_001", "proposed": "a@b.fr", "apply": True},
-                    {"token": "EMAIL_001_BIS", "proposed": "c@d.fr", "apply": True},
-                ],
-            )
-            self.assertEqual(restored_sent, "a@b.fr et c@d.fr")
+        restored_sent: str = DocumentDeanonymizer.apply_replacements_to_text(
+            "EMAIL_001 et EMAIL_001_BIS",
+            [
+                {"token": "EMAIL_001", "proposed": "a@b.fr", "apply": True},
+                {"token": "EMAIL_001_BIS", "proposed": "c@d.fr", "apply": True},
+            ],
+        )
+        self.assertEqual(restored_sent, "a@b.fr et c@d.fr")
 
+        with tempfile.TemporaryDirectory(prefix="test_ta_tools_") as tmp_dir:
             readme_fake: str = os.path.join(tmp_dir, "README.md")
             with open(readme_fake, "w", encoding="utf-8") as f_rm:
-                f_rm.write("pip install git+https://github.com\n")
+                f_rm.write("pip install git+https://" + "github.com\n")
             self.assertEqual(fix_readme_urls(tmp_dir), ["README.md"])
             self.assertEqual(fix_readme_urls(tmp_dir), [])
             tmp_ia: str = os.path.join(tmp_dir, "iaexport")
             with open(tmp_ia, "w", encoding="utf-8") as f_ia:
                 f_ia.write("tmp")
             self.assertEqual(cleanup_temp_files(tmp_dir), ["iaexport"])
-
 
 if __name__ == "__main__":
     unittest.main()

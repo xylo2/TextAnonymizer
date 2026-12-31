@@ -137,6 +137,21 @@ class ContactRulesLoader:
             if len(nw) > 1:
                 self.alias_words.add(nw)
 
+    def _register_keyword_rule(
+        self, target: str, alias: str, is_manual: bool, extract_auto: bool
+    ) -> None:
+        """Indexe une règle nominative ou un mot-clé explicite."""
+        nkw: str = normalize_word(target)
+        if len(nkw) > 2 and (
+            is_manual or nkw not in MaskerLexicons.COMMON_WORD_COLLISIONS
+        ):
+            self.full_targets.add(nkw)
+            self.keyword_to_alias[nkw] = alias
+            if is_manual:
+                self.manual_keywords.add(nkw)
+            if extract_auto:
+                self._register_auto_surname_from_pair(target, alias)
+
     def register_inline_rule(
         self,
         raw_target: str,
@@ -165,19 +180,10 @@ class ContactRulesLoader:
             self.target_phones[nt] = alias
             self.full_targets.add(nt)
             return
-        nkw: str = normalize_word(target)
-        if len(nkw) > 2 and (
-            is_manual or nkw not in MaskerLexicons.COMMON_WORD_COLLISIONS
-        ):
-            self.full_targets.add(nkw)
-            self.keyword_to_alias[nkw] = alias
-            if is_manual:
-                self.manual_keywords.add(nkw)
-            if extract_auto:
-                self._register_auto_surname_from_pair(target, alias)
+        self._register_keyword_rule(target, alias, is_manual, extract_auto)
 
-    def load_all(self):
-        """Charge toutes les règles depuis les fichiers configurés."""
+    def _clear_indexes(self) -> None:
+        """Vide les dictionnaires et ensembles d'indexation."""
         for attr in (
             self.email_to_alias,
             self.target_phones,
@@ -192,25 +198,34 @@ class ContactRulesLoader:
             self.full_targets,
         ):
             attr.clear()
+
+    def _resolve_rule_paths(self) -> List[str]:
+        """Retourne l'ordre des fichiers de règles à charger."""
         man_path: str = getattr(self.config, "manual_contacts_file", "")
-        paths: List[str] = (
-            [man_path]
-            if self.manual_only
-            else [
-                getattr(self.config, "contacts_file", ""),
-                getattr(self.config, "discovered_contacts_file", ""),
-                getattr(self.config, "discovered_chats_file", ""),
-                man_path,
-            ]
-        )
-        for fpath in paths:
+        if self.manual_only:
+            return [man_path]
+        return [
+            getattr(self.config, "contacts_file", ""),
+            getattr(self.config, "discovered_contacts_file", ""),
+            getattr(self.config, "discovered_chats_file", ""),
+            man_path,
+        ]
+
+    def _load_rules_file(self, fpath: str, is_manual: bool, is_main: bool) -> None:
+        """Lit et enregistre les paires Cible = Alias d'un fichier."""
+        with open(fpath, "r", encoding="utf-8", errors="ignore") as f_in:
+            for raw_ln in f_in:
+                ln: str = raw_ln.strip()
+                if ln and not ln.startswith("#") and "=" in ln:
+                    left, right = ln.split("=", 1)
+                    self.register_inline_rule(left, right, is_manual, is_main)
+
+    def load_all(self):
+        """Charge toutes les règles depuis les fichiers configurés."""
+        self._clear_indexes()
+        man_path: str = getattr(self.config, "manual_contacts_file", "")
+        main_path: str = getattr(self.config, "contacts_file", "")
+        for fpath in self._resolve_rule_paths():
             if fpath and os.path.exists(fpath):
-                is_man: bool = fpath == man_path
-                is_main: bool = fpath == getattr(self.config, "contacts_file", "")
-                with open(fpath, "r", encoding="utf-8", errors="ignore") as f_in:
-                    for raw_ln in f_in:
-                        ln: str = raw_ln.strip()
-                        if ln and not ln.startswith("#") and "=" in ln:
-                            left, right = ln.split("=", 1)
-                            self.register_inline_rule(left, right, is_man, is_main)
+                self._load_rules_file(fpath, fpath == man_path, fpath == main_path)
         return True

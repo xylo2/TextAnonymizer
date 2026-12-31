@@ -15,13 +15,11 @@ if ROOT_DIR not in sys.path:
 
 from text_anonymizer import (
     AnonymizerConfig,
-    ContactRulesLoader,
     DeanonVaultManager,
     DocumentDeanonymizer,
-    SensitiveTextMasker,
+    TextAnonymizer,
 )
 from text_anonymizer.text_ops import atomic_write_text
-
 
 class TestEdgeCasesCoverage(unittest.TestCase):
     """Couvre les branches d'erreur, fichiers corrompus et cas limites."""
@@ -53,10 +51,8 @@ class TestEdgeCasesCoverage(unittest.TestCase):
                 )
             v_odd = DeanonVaultManager(odd_vault_p)
             v_odd.load()
-            ranked = v_odd.get_all_ranked_entries()
-            self.assertIn("[TEST_05]", ranked)
-            v_empty = DeanonVaultManager("")
-            v_empty.save()
+            self.assertIn("[TEST_05]", v_odd.get_all_ranked_entries())
+            DeanonVaultManager("").save()
 
     def test_masker_safe_words_and_atomic_write_retry(self) -> None:
         """Couvre l'exclusion SAFE_UPPER_WORDS et le repli atomic_write_text."""
@@ -66,14 +62,13 @@ class TestEdgeCasesCoverage(unittest.TestCase):
             surname_collisions_file="",
             excluded_words_file="",
         )
-        rules = ContactRulesLoader(cfg)
-        rules.register_inline_rule("PARIS", "Ville_X")
-        rules.register_inline_rule("Dupont", "Alias_D")
-        masker = SensitiveTextMasker(cfg, rules)
-        self.assertEqual(masker.anonymize_text("PARIS et Dupont"), "PARIS et Alias_D")
+        engine = TextAnonymizer(
+            config=cfg,
+            rules={"PARIS": "Ville_X", "Dupont": "Alias_D"},
+        )
         self.assertEqual(
-            masker._replace_fast_target(mock.Mock(group=lambda _i: "INCONNU")),
-            "INCONNU",
+            engine.anonymize("PARIS et INCONNU et Dupont"),
+            "PARIS et INCONNU et Alias_D",
         )
 
         self.assertEqual(
@@ -90,7 +85,6 @@ class TestEdgeCasesCoverage(unittest.TestCase):
                 atomic_write_text(target_p, "ecriture_secours")
             with open(target_p, "r", encoding="utf-8") as f_in:
                 self.assertEqual(f_in.read(), "ecriture_secours")
-
 
 if __name__ == "__main__":
     unittest.main()
