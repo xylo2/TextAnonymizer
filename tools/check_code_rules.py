@@ -14,7 +14,9 @@ TRIPLE_BT: str = chr(96) * 3
 
 
 def iter_project_python_files() -> Iterable[str]:
-    """Énumère les fichiers .py du projet (racine, common, doc_anonymizer, tools, tests)."""
+    """
+    Énumère les fichiers .py du projet (racine, common, doc_anonymizer, tools, tests).
+    """
     for fn in sorted(os.listdir(ROOT_DIR)):
         fp: str = os.path.join(ROOT_DIR, fn)
         if fn.endswith(".py") and os.path.isfile(fp):
@@ -49,9 +51,13 @@ def _auto_insert_missing_docstrings(filepath: str) -> bool:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if not ast.get_docstring(node) and node.body:
                 first_stmt = node.body[0]
-                indent: str = " " * getattr(first_stmt, "col_offset", node.col_offset + 4)
+                indent: str = " " * getattr(
+                    first_stmt, "col_offset", node.col_offset + 4
+                )
                 kind: str = "Classe" if isinstance(node, ast.ClassDef) else "Fonction"
-                inserts.append((first_stmt.lineno - 1, f'{indent}"""{kind} {node.name}."""'))
+                inserts.append(
+                    (first_stmt.lineno - 1, f'{indent}"""{kind} {node.name}."""')
+                )
     if not inserts:
         return False
     for line_idx, doc_line in sorted(inserts, key=lambda x: x[0], reverse=True):
@@ -59,6 +65,8 @@ def _auto_insert_missing_docstrings(filepath: str) -> bool:
     with open(filepath, "w", encoding="utf-8", newline="\n") as f_out:
         f_out.write("\n".join(lines) + "\n")
     return True
+
+
 def check_file(filepath: str, check_docstrings: bool = True) -> List[str]:
     """Audite un fichier Python (licence SPDX GPL v3, backticks, docstrings)."""
     errors: List[str] = []
@@ -78,7 +86,9 @@ def check_file(filepath: str, check_docstrings: bool = True) -> List[str]:
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if not ast.get_docstring(node):
-                errors.append(f"{rel}:{node.lineno}: docstring manquante sur {node.name}")
+                errors.append(
+                    f"{rel}:{node.lineno}: docstring manquante sur {node.name}"
+                )
     return errors
 
 

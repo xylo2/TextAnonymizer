@@ -47,7 +47,10 @@ class TestNerAndTextUtils(unittest.TestCase):
     def test_document_text_utils_and_text_ops(self) -> None:
         """Vérifie mojibake, découpage, Trie OCR, normalisation téléphones et écriture."""
         broken: str = "Attestation dÃ©livrÃ©e Ã  lâ€™intÃ©ressÃ©e."
-        self.assertEqual(DocumentTextUtils.repair_mojibake(broken), "Attestation délivrée à l'intéressée.")
+        self.assertEqual(
+            DocumentTextUtils.repair_mojibake(broken),
+            "Attestation délivrée à l'intéressée.",
+        )
         self.assertEqual(DocumentTextUtils.repair_mojibake("Texte sain"), "Texte sain")
 
         long_txt: str = "\n".join(f"Ligne numéro {i}" for i in range(40))
@@ -55,13 +58,18 @@ class TestNerAndTextUtils(unittest.TestCase):
         self.assertGreater(len(chunks), 2)
         self.assertEqual("".join(chunks), long_txt)
 
-        pat = re.compile(DocumentTextUtils.build_ocr_tolerant_trie_regex(["Camille", "Camilla", ""]), re.IGNORECASE)
+        pat = re.compile(
+            DocumentTextUtils.build_ocr_tolerant_trie_regex(["Camille", "Camilla", ""]),
+            re.IGNORECASE,
+        )
         self.assertIsNotNone(pat.search("Cam1lle"))
         self.assertIn("LE", MaskerLexicons.SAFE_UPPER_WORDS)
         self.assertIn("de", AuditLexicons.COMPOUND_PLACE_PARTICLES)
 
         self.assertEqual(normalize_word(""), "")
-        self.assertEqual(normalize_identifier("Alice+tag@Exemple.Invalid"), "alice@exemple.invalid")
+        self.assertEqual(
+            normalize_identifier("Alice+tag@Exemple.Invalid"), "alice@exemple.invalid"
+        )
         self.assertEqual(normalize_fr_phone("0033 6 00 00 00 01"), "0600000001")
         self.assertEqual(normalize_any_phone("0044 20 7946 0958"), "+442079460958")
         with tempfile.TemporaryDirectory() as tmp_dir:

@@ -53,18 +53,24 @@ class TestRedactorSanitizerAndFollowup(unittest.TestCase):
             )
             out_dir: str = os.path.join(tmp_dir, "caviardes")
             redactor = PdfVisualRedactor(cfg, output_dir=out_dir)
-            nb_pdf, nb_zones, _ = redactor.redact_directory(src_dir, extra_files=[os.path.join(extra_dir, "piece.pdf")])
+            nb_pdf, nb_zones, _ = redactor.redact_directory(
+                src_dir, extra_files=[os.path.join(extra_dir, "piece.pdf")]
+            )
             self.assertEqual(nb_pdf, 2)
             self.assertGreaterEqual(nb_zones, 6)
             self.assertIn("caviarde_piece_2.pdf", os.listdir(out_dir))
-            self.assertEqual(redactor.redact_directory(os.path.join(tmp_dir, "vide"))[:2], (0, 0))
+            self.assertEqual(
+                redactor.redact_directory(os.path.join(tmp_dir, "vide"))[:2], (0, 0)
+            )
 
     def test_technical_log_sanitizer_and_ai_followup(self) -> None:
         """Vérifie l'assainissement des logs depuis fichier et la relance IA."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             rules_f: str = os.path.join(tmp_dir, "rules.txt")
             with open(rules_f, "w", encoding="utf-8") as f_r:
-                f_r.write("# Commentaire\nUtilisateur_A = Utilisateur A.\ntest1@exemple.invalid = Utilisateur A.\n")
+                f_r.write(
+                    "# Commentaire\nUtilisateur_A = Utilisateur A.\ntest1@exemple.invalid = Utilisateur A.\n"
+                )
             sanitizer = TechnicalLogSanitizer(
                 rule_files=[rules_f, os.path.join(tmp_dir, "absent.txt")],
                 inline_rules={"06 00 00 00 01": "Utilisateur A."},
@@ -77,13 +83,20 @@ class TestRedactorSanitizerAndFollowup(unittest.TestCase):
             self.assertIn("[EMAIL_MASQUE]", cleaned)
 
             self.assertEqual(AiFollowupPromptBuilder.extract_ai_requests(""), [])
-            self.assertEqual(AiFollowupPromptBuilder.list_recent_batch_files(os.path.join(tmp_dir, "absent")), [])
+            self.assertEqual(
+                AiFollowupPromptBuilder.list_recent_batch_files(
+                    os.path.join(tmp_dir, "absent")
+                ),
+                [],
+            )
             res_dir: str = os.path.join(tmp_dir, "results")
             os.makedirs(res_dir, exist_ok=True)
             batch_f: str = os.path.join(res_dir, "anonymized_part_002.txt")
             with open(batch_f, "w", encoding="utf-8") as f_b:
                 f_b.write("lot")
-            self.assertEqual(AiFollowupPromptBuilder.list_recent_batch_files(res_dir), [batch_f])
+            self.assertEqual(
+                AiFollowupPromptBuilder.list_recent_batch_files(res_dir), [batch_f]
+            )
             prompt: str = AiFollowupPromptBuilder.build_followup_prompt(
                 "- Pouvez-vous fournir l'attestation manquante ?",
                 new_batch_files=[batch_f],

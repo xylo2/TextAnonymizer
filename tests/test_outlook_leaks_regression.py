@@ -21,7 +21,8 @@ class TestOutlookLeaksRegression(unittest.TestCase):
         """Masque NOM Prénom, noms composés en majuscules et apostrophes."""
         sample = (
             "Expéditeur : LEVALOIS Ronan et BEN DARWIN Fatima Zahrae.\n"
-            "Copie : L'ORMEAU Camille et DUPONT, Claire."
+            "Copie : L'ORMEAU Camille, DUPONT, Claire et LE MERLE P.\n"
+            "Homonymes prénoms : ALEXANDRE Quentin et VALENTIN T."
         )
         masked = self.engine.anonymize(sample)
         for leaked in (
@@ -30,11 +31,30 @@ class TestOutlookLeaksRegression(unittest.TestCase):
             "Zahrae",
             "L'ORMEAU",
             "DUPONT",
+            "LE MERLE",
+            "ALEXANDRE",
+            "VALENTIN",
         ):
             self.assertNotIn(leaked, masked)
         self.assertIn("Ronan L.", masked)
         self.assertIn("Fatima Z. B. D.", masked)
+        self.assertIn("Quentin A.", masked)
+        self.assertIn("T. V.", masked)
 
+    def test_structured_org_headers_tables_and_json_identities(self) -> None:
+        """Masque les en-têtes d'organisation, tableaux | NOM | Prénom et JSON."""
+        sample = (
+            "De : BEN SALEM F. (OrgAlpha) et @MOREL F. (OrgAlpha).\n"
+            "Tableau : | Prestataire | TESSIER | Fabien |\n"
+            'Payload : {"nom" : "VALLOIS", "prenom" : "ETIENNE STEPHAN"}'
+        )
+        masked = self.engine.anonymize(sample)
+        for leaked in ("BEN SALEM", "MOREL", "TESSIER", "VALLOIS"):
+            self.assertNotIn(leaked, masked)
+        self.assertIn("F. B. S. (OrgAlpha)", masked)
+        self.assertIn("@F. M. (OrgAlpha)", masked)
+        self.assertIn("| T. | Fabien |", masked)
+        self.assertIn('"nom" : "V."', masked)
     def test_obfuscated_emails_and_bare_user_headers(self) -> None:
         """Masque les e-mails avec espaces, [at], points médians et sans @."""
         sample = (

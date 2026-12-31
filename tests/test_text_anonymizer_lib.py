@@ -73,6 +73,7 @@ class TestTextAnonymizerStandalone(unittest.TestCase):
             self.assertIn("Ville-Alpha", restored)
             self.assertIn("marc@exemple.fr", restored)
             self.assertIn("06 11 22 33 44", restored)
+
     def test_rules_files_manual_only_and_primitives(self) -> None:
         """Valide le chargement fichier, manual_only, primitives et outils."""
         with tempfile.TemporaryDirectory(prefix="test_ta_rules_") as tmp_dir:
@@ -100,9 +101,7 @@ class TestTextAnonymizerStandalone(unittest.TestCase):
             out_man: str = masker_man.anonymize_text(
                 "Jean-Luc joint autre@test.fr au 01 23 45 67 89"
             )
-            self.assertEqual(
-                out_man, "JL joint autre@test.fr au 01 23 45 67 89"
-            )
+            self.assertEqual(out_man, "JL joint autre@test.fr au 01 23 45 67 89")
 
             masker_full = SensitiveTextMasker(cfg, rules, manual_only=False)
             out_full: str = masker_full.anonymize_text(

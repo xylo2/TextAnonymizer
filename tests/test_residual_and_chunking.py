@@ -50,6 +50,7 @@ class TestResidualAndChunking(unittest.TestCase):
         self.assertNotIn("06 00 00 00 01", masked)
         self.assertIn("Camille D.", masked)
         self.assertIn("TEL_001", masked)
+
     def test_residual_name_scanner_detects_pairs_and_fuzzy_matches(self) -> None:
         """Vérifie la détection des noms résiduels et le rapprochement phonétique."""
         with tempfile.TemporaryDirectory() as tmp_dir:

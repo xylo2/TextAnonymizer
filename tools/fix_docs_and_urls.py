@@ -20,10 +20,18 @@ def fix_readme_urls(base_dir: str) -> List[str]:
     ci_url: str = repo_base + "/actions/workflows/ci.yml"
     with open(readme_p, "r", encoding="utf-8") as f_in:
         txt: str = f_in.read()
-    new_txt: str = txt.replace(f"pip install git+{gh_root}\n", f"pip install git+{full_repo}\n")
-    new_txt = new_txt.replace(f"pip install git+{gh_root}\r\n", f"pip install git+{full_repo}\r\n")
+    new_txt: str = txt.replace(
+        f"pip install git+{gh_root}\n", f"pip install git+{full_repo}\n"
+    )
+    new_txt = new_txt.replace(
+        f"pip install git+{gh_root}\r\n", f"pip install git+{full_repo}\r\n"
+    )
     badge_re = re.compile(
-        r"\[!\[([^\]]+)\]\(" + re.escape(gh_root) + r"\)\]\(" + re.escape(gh_root) + r"\)"
+        r"\[!\[([^\]]+)\]\("
+        + re.escape(gh_root)
+        + r"\)\]\("
+        + re.escape(gh_root)
+        + r"\)"
     )
     new_txt = badge_re.sub(rf"[![\1]({ci_url}/badge.svg)]({ci_url})", new_txt)
     if new_txt != txt:

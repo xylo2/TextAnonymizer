@@ -71,7 +71,10 @@ class TestEdgeCasesCoverage(unittest.TestCase):
         rules.register_inline_rule("Dupont", "Alias_D")
         masker = SensitiveTextMasker(cfg, rules)
         self.assertEqual(masker.anonymize_text("PARIS et Dupont"), "PARIS et Alias_D")
-        self.assertEqual(masker._replace_fast_target(mock.Mock(group=lambda _i: "INCONNU")), "INCONNU")
+        self.assertEqual(
+            masker._replace_fast_target(mock.Mock(group=lambda _i: "INCONNU")),
+            "INCONNU",
+        )
 
         self.assertEqual(
             DocumentDeanonymizer.apply_replacements_to_text(

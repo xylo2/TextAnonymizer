@@ -11,13 +11,12 @@ ROOT_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def _ensure_tests_runner() -> None:
     """Résout tests_runner depuis le dépôt frère local ou l'installe via pip."""
-    sibling_src: str = os.path.join(
-        os.path.dirname(ROOT_DIR), "TestsRunner", "src"
-    )
+    sibling_src: str = os.path.join(os.path.dirname(ROOT_DIR), "TestsRunner", "src")
     if os.path.isdir(sibling_src) and sibling_src not in sys.path:
         sys.path.insert(0, sibling_src)
     try:
         import tests_runner  # noqa: F401
+
         return
     except ModuleNotFoundError:
         repo_url: str = "git+https://" + "github" + ".com/xylo2/TestsRunner.git"

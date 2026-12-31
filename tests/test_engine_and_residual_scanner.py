@@ -29,7 +29,9 @@ class TestEngineAndResidualScanner(unittest.TestCase):
                     "14/07/1985 = [DATE_MASQUEE]\n"
                 )
             vault_f: str = os.path.join(tmp_dir, "vault.json")
-            cfg = AnonymizerConfig(contacts_file=contacts_f, extra_locations=["Ville-Alpha"])
+            cfg = AnonymizerConfig(
+                contacts_file=contacts_f, extra_locations=["Ville-Alpha"]
+            )
             engine = TextAnonymizer(
                 config=cfg,
                 rules={"Marc Lefevre": "Marc L."},
@@ -53,17 +55,29 @@ class TestEngineAndResidualScanner(unittest.TestCase):
             self.assertGreater(stats.get("noms_masques", 0), 0)
 
             engine.save_vault()
-            reloaded = TextAnonymizer(config=cfg, vault_path=vault_f, numbered_placeholders=True)
+            reloaded = TextAnonymizer(
+                config=cfg, vault_path=vault_f, numbered_placeholders=True
+            )
             restored: str = reloaded.deanonymize(masked)
             self.assertIn("12 rue de la Paix", restored)
             self.assertIn("75001 Paris", restored)
+
     def test_residual_name_scanner_and_fuzzy_suggestions(self) -> None:
         """Détecte les noms résiduels et suggère des alias par proximité phonétique."""
         cfg = AnonymizerConfig()
         rules = ContactRulesLoader(cfg)
-        rules.register_inline_rule("Camille Dupont", "Camille D.", is_manual=False, extract_auto=True)
-        rules.register_inline_rule("Jean-Luc Moreau", "Jean-Luc M.", is_manual=True, extract_auto=True)
-        rules.register_inline_rule("alice.bernard@exemple.invalid", "Alice B.", is_manual=False, extract_auto=True)
+        rules.register_inline_rule(
+            "Camille Dupont", "Camille D.", is_manual=False, extract_auto=True
+        )
+        rules.register_inline_rule(
+            "Jean-Luc Moreau", "Jean-Luc M.", is_manual=True, extract_auto=True
+        )
+        rules.register_inline_rule(
+            "alice.bernard@exemple.invalid",
+            "Alice B.",
+            is_manual=False,
+            extract_auto=True,
+        )
         self.assertTrue(rules.is_first_name("Jean-Luc"))
         self.assertFalse(rules.is_first_name(""))
 
@@ -79,8 +93,13 @@ class TestEngineAndResidualScanner(unittest.TestCase):
         self.assertTrue(scanner.is_entry_still_valid("Mercier"))
         self.assertFalse(scanner.is_entry_still_valid("Saint-Denis"))
 
-        self.assertEqual(scanner.suggest_alias_from_fuzzy_last_name("Sophie Dupond"), ("Sophie D.", "Dupont"))
-        self.assertEqual(scanner.suggest_alias_from_fuzzy_last_name("Dupond"), ("D.", "Dupont"))
+        self.assertEqual(
+            scanner.suggest_alias_from_fuzzy_last_name("Sophie Dupond"),
+            ("Sophie D.", "Dupont"),
+        )
+        self.assertEqual(
+            scanner.suggest_alias_from_fuzzy_last_name("Dupond"), ("D.", "Dupont")
+        )
 
     def test_ocr_ungluing_identity_variants_and_admin_ids(self) -> None:
         """Couvre MRZ, CSS, collages OCR, variantes d'identités et identifiants admin."""
@@ -107,4 +126,7 @@ class TestEngineAndResidualScanner(unittest.TestCase):
         self.assertIn("[CODE_ACCES_MASQUE]", out)
 
         man_masker = SensitiveTextMasker(cfg, engine.rules, manual_only=True)
-        self.assertEqual(man_masker.anonymize_text("Camille Dupont et Sophie Mercier"), "Camille D. et Sophie Mercier")
+        self.assertEqual(
+            man_masker.anonymize_text("Camille Dupont et Sophie Mercier"),
+            "Camille D. et Sophie Mercier",
+        )

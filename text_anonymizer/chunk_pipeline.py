@@ -12,6 +12,7 @@ from text_anonymizer.entity_passes import (
     unglue_ocr_tokens,
 )
 from text_anonymizer.lexicons import AuditLexicons
+from text_anonymizer.structured_identity_pass import mask_structured_identities
 from text_anonymizer.text_ops import (
     normalize_any_phone,
     normalize_identifier,
@@ -263,6 +264,7 @@ def process_text_chunk(chunk: str, masker: Any) -> str:
             res,
         )
     res = _mask_addresses_and_locations(res, masker, has_digits)
+    res = mask_structured_identities(res, masker)
     for k_tag in ("tfl", "fdu", "lf", "fl", "tl", "ini"):
         rx_obj = masker.identity_regexes.get(k_tag)
         if rx_obj:
