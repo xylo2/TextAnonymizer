@@ -94,25 +94,31 @@ def _sub_pipe_row(m: re.Match, masker: Any) -> str:
     return repl
 
 
+def _sub_json_pair(m: re.Match, masker: Any) -> str:
+    """Masque une paire JSON 'nom' et 'prenom'."""
+    masker._bump_stat("noms_masques")
+    repl: str = (
+        f"{m.group(1)}{format_surname_initials(m.group(2))}"
+        f"{m.group(3)}{_format_given_name(m.group(4))}{m.group(5)}"
+    )
+    masker._record_vault(repl, m.group(0), "Identité / JSON")
+    return repl
+
+
+def _sub_json_single_nom(m: re.Match, masker: Any) -> str:
+    """Masque un champ JSON isolé 'nom'."""
+    masker._bump_stat("noms_masques")
+    repl: str = f"{m.group(1)}{format_surname_initials(m.group(2))}{m.group(3)}"
+    masker._record_vault(repl, m.group(0), "Identité / JSON")
+    return repl
+
+
 def mask_structured_identities(text: str, masker: Any) -> str:
     """Masque les identités structurées (en-têtes Outlook, tableaux, JSON)."""
     res: str = _ORG_PARENS_RX.sub(lambda m: _sub_org_parens(m, masker), text)
     if "|" in res:
         res = _PIPE_ROW_RX.sub(lambda m: _sub_pipe_row(m, masker), res)
     if '"nom"' in res.lower():
-        res = _JSON_PAIR_RX.sub(
-            lambda m: (
-                masker._bump_stat("noms_masques"),
-                f"{m.group(1)}{format_surname_initials(m.group(2))}"
-                f"{m.group(3)}{_format_given_name(m.group(4))}{m.group(5)}",
-            )[-1],
-            res,
-        )
-        res = _JSON_SINGLE_NOM_RX.sub(
-            lambda m: (
-                masker._bump_stat("noms_masques"),
-                f"{m.group(1)}{format_surname_initials(m.group(2))}{m.group(3)}",
-            )[-1],
-            res,
-        )
+        res = _JSON_PAIR_RX.sub(lambda m: _sub_json_pair(m, masker), res)
+        res = _JSON_SINGLE_NOM_RX.sub(lambda m: _sub_json_single_nom(m, masker), res)
     return res

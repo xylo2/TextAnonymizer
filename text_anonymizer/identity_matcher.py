@@ -9,6 +9,10 @@ from text_anonymizer.text_ops import normalize_word
 _SURNAME_PARTICLES_UPPER: FrozenSet[str] = frozenset(
     "DE DU DES DO DOS DAS LE LA LES VAN VON DA DI BEN EL AL".split()
 )
+_UPPER_CITY_SURNAMES: FrozenSet[str] = frozenset(
+    "PARIS LYON MARSEILLE BORDEAUX LILLE NANTES TOULOUSE "
+    "STRASBOURG RENNES CAEN ROUEN HAVRE NICE".split()
+)
 
 _TITLES_P: str = (
     r"(?:Dr\.?|Dra\.?|Docteur|Doctor|Doutor|Doutora|Pr\.?|Professeur|"
@@ -82,15 +86,19 @@ def is_blocked_surname(
 ) -> bool:
     """Indique si un nom candidat est protégé contre le masquage."""
     nl: str = normalize_word(token)
+    up_nl: str = nl.upper()
     colls = masker.config.surname_collisions
     is_up_token: bool = allow_upper_collision and token.isupper()
+    is_safe_up: bool = up_nl in masker.SAFE_UPPER_WORDS and not (
+        is_up_token and up_nl in _UPPER_CITY_SURNAMES
+    )
     is_up_coll: bool = is_up_token and nl in colls
-    in_extra: bool = nl.upper() in masker.EXTRA_SAFE_UPPER and not is_up_coll
+    in_extra: bool = up_nl in masker.EXTRA_SAFE_UPPER and not is_up_coll
     is_coll: bool = nl in colls and not is_up_coll
     is_loc: bool = nl in masker.config.masked_locations and not is_up_token
     is_first: bool = masker._is_known_first_name(token) and not is_up_token
     return (
-        nl.upper() in masker.SAFE_UPPER_WORDS
+        is_safe_up
         or in_extra
         or nl in masker.config.excluded_words
         or is_coll

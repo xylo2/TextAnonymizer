@@ -147,6 +147,16 @@ def _sub_short_phone(m: re.Match, masker: Any) -> str:
     return tok
 
 
+def _sub_bare_email_user(m: re.Match, masker: Any) -> str:
+    """Masque un identifiant isolé 'prenom.nom' en 'Prénom N.'."""
+    if not masker._is_known_first_name(m.group(1)):
+        return m.group(0)
+    masker._bump_stat("noms_masques")
+    repl: str = f"{m.group(1).capitalize()} {m.group(2)[:1].upper()}."
+    masker._record_vault(repl, m.group(0), "Identifiant e-mail")
+    return repl
+
+
 def _mask_emails_and_phones(text: str, masker: Any, has_digits: bool) -> str:
     """Masque les adresses e-mail, identifiants prenom.nom et téléphones."""
     res: str = text
@@ -156,17 +166,7 @@ def _mask_emails_and_phones(text: str, masker: Any, has_digits: bool) -> str:
             lambda m: _sub_single_email(m, masker), res
         )
     if "." in res:
-        res = _BARE_EMAIL_USER_RX.sub(
-            lambda m: (
-                (
-                    masker._bump_stat("noms_masques"),
-                    f"{m.group(1).capitalize()} {m.group(2)[:1].upper()}.",
-                )[-1]
-                if masker._is_known_first_name(m.group(1))
-                else m.group(0)
-            ),
-            res,
-        )
+        res = _BARE_EMAIL_USER_RX.sub(lambda m: _sub_bare_email_user(m, masker), res)
     if has_digits:
         res = DocumentTextUtils.REGEX_PHONE.sub(
             lambda m: _sub_single_phone(m, masker), res
@@ -239,6 +239,16 @@ def _mask_contacts_and_urls(text: str, masker: Any, has_digits: bool) -> str:
     return _mask_emails_and_phones(res, masker, has_digits)
 
 
+def _sub_upper_surname(m: re.Match, masker: Any) -> str:
+    """Remplace un nom de famille en majuscules déduit des règles."""
+    masker._bump_stat("noms_masques")
+    alias: str = masker.rules.auto_surnames.get(
+        normalize_word(m.group(0)), f"{m.group(0)[:1].upper()}."
+    )
+    masker._record_vault(alias, m.group(0), "Nom de famille")
+    return alias
+
+
 def process_text_chunk(chunk: str, masker: Any) -> str:
     """Exécute la chaîne complète de masquage sur une tranche de 16 Ko."""
     res: str = DocumentTextUtils.repair_mojibake(chunk)
@@ -253,17 +263,8 @@ def process_text_chunk(chunk: str, masker: Any) -> str:
         res = masker.fast_replacer_regex.sub(masker._replace_fast_target, res)
     if masker.upper_surnames_regex:
         res = masker.upper_surnames_regex.sub(
-            lambda m: (
-                masker._bump_stat("noms_masques"),
-                a := masker.rules.auto_surnames.get(
-                    normalize_word(m.group(0)), f"{m.group(0)[:1].upper()}."
-                ),
-                masker._record_vault(a, m.group(0), "Nom de famille"),
-                a,
-            )[-1],
-            res,
+            lambda m: _sub_upper_surname(m, masker), res
         )
-    res = _mask_addresses_and_locations(res, masker, has_digits)
     res = mask_structured_identities(res, masker)
     for k_tag in ("tfl", "fdu", "lf", "fl", "tl", "ini"):
         rx_obj = masker.identity_regexes.get(k_tag)
@@ -271,6 +272,7 @@ def process_text_chunk(chunk: str, masker: Any) -> str:
             res = rx_obj.sub(
                 lambda m, kt=k_tag: masker._replace_identity_match(m, kt), res
             )
+    res = _mask_addresses_and_locations(res, masker, has_digits)
     res = _mask_contacts_and_urls(res, masker, has_digits)
     res = _mask_isolated_thread_first_names(res, masker, thread_firsts)
     return restore_css_attributes(res, css_stash)

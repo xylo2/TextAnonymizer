@@ -22,7 +22,8 @@ class TestOutlookLeaksRegression(unittest.TestCase):
         sample = (
             "Expéditeur : LEVALOIS Ronan et BEN DARWIN Fatima Zahrae.\n"
             "Copie : L'ORMEAU Camille, DUPONT, Claire et LE MERLE P.\n"
-            "Homonymes prénoms : ALEXANDRE Quentin et VALENTIN T."
+            "Homonymes prénoms : ALEXANDRE Quentin et VALENTIN T.\n"
+            "Homonymes villes : Jean PARIS et CAEN Sophie en réunion à Caen."
         )
         masked = self.engine.anonymize(sample)
         for leaked in (
@@ -34,12 +35,17 @@ class TestOutlookLeaksRegression(unittest.TestCase):
             "LE MERLE",
             "ALEXANDRE",
             "VALENTIN",
+            "PARIS",
+            "CAEN",
         ):
             self.assertNotIn(leaked, masked)
         self.assertIn("Ronan L.", masked)
         self.assertIn("Fatima Z. B. D.", masked)
         self.assertIn("Quentin A.", masked)
         self.assertIn("T. V.", masked)
+        self.assertIn("Jean P.", masked)
+        self.assertIn("Sophie C.", masked)
+        self.assertIn("à [LIEU_MASQUE]", masked)
 
     def test_structured_org_headers_tables_and_json_identities(self) -> None:
         """Masque les en-têtes d'organisation, tableaux | NOM | Prénom et JSON."""
