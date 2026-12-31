@@ -6,26 +6,12 @@ import os
 import re
 from typing import Dict, Iterable, List, Optional, Tuple
 from text_anonymizer.text_ops import normalize_any_phone, normalize_identifier
+from text_anonymizer.text_utils import DocumentTextUtils
 
 
 class TechnicalLogSanitizer:
     """Masque identités, coordonnées et identifiants sensibles dans les logs."""
 
-    _EMAIL_RE = re.compile(
-        r"[A-Za-z0-9](?:[A-Za-z0-9.%+\-]*[A-Za-z0-9])?"
-        r"@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"
-    )
-    _PHONE_RE = re.compile(
-        r"(?<!\d)(?:(?:\+|00)\s*[1-9]\d{0,2}[\s.\-]*|0\s*[1-9])"
-        r"(?:[\s.\-]*\d){6,12}(?!\d)"
-    )
-    _IBAN_RE = re.compile(
-        r"[A-Z]{2}\d{2}(?:[\s\-]?[A-Z0-9]{4}){2,7}(?:[\s\-]?[A-Z0-9]{1,3})?"
-    )
-    _SSN_RE = re.compile(
-        r"[12]\s*\d{2}\s*(?:0[1-9]|1[0-2]|[2-9]\d)\s*"
-        r"(?:\d{2}|2[AB])\s*\d{3}\s*\d{3}(?:\s*\d{2})?"
-    )
     _BRACKET_NAME_RE = re.compile(
         r"\[\s*([A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ][a-zéèêëàâäîïôöùûüç'\-]+"
         r"(?:[\s_]+[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]"
@@ -124,15 +110,19 @@ class TechnicalLogSanitizer:
         for pat, alias in self._identity_rules:
             res = self._replace_isolated_match(res, pat, alias)
         res = self._BRACKET_NAME_RE.sub(self._mask_bracket_match, res)
-        res = self._replace_isolated_match(res, self._SSN_RE, "[NIR_MASQUE]")
-        res = self._replace_isolated_match(res, self._IBAN_RE, "[IBAN_MASQUE]")
-        res = self._EMAIL_RE.sub(
+        res = self._replace_isolated_match(
+            res, DocumentTextUtils.REGEX_SSN, "[NIR_MASQUE]"
+        )
+        res = self._replace_isolated_match(
+            res, DocumentTextUtils.REGEX_IBAN, "[IBAN_MASQUE]"
+        )
+        res = DocumentTextUtils.REGEX_EMAIL.sub(
             lambda m: self._coord_map.get(
                 normalize_identifier(m.group(0)), "[EMAIL_MASQUE]"
             ),
             res,
         )
-        return self._PHONE_RE.sub(
+        return DocumentTextUtils.REGEX_PHONE.sub(
             lambda m: self._coord_map.get(
                 normalize_any_phone(m.group(0)), "[TEL_MASQUE]"
             ),

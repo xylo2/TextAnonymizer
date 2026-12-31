@@ -4,7 +4,8 @@
 
 import os
 import re
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, FrozenSet, List, Set
+from text_anonymizer.lexicons import MaskerLexicons
 from text_anonymizer.text_ops import (
     normalize_any_phone,
     normalize_identifier,
@@ -31,18 +32,7 @@ def _resolve_pair(left: str, right: str):
 class ContactRulesLoader:
     """Gestionnaire des règles de substitution et noms de famille sûrs."""
 
-    COMMON_WORD_COLLISIONS: Set[str] = set(
-        (
-            "la le les un une des du de au aux ce cet cette ces mon ton son ma ta sa "
-            "je tu il elle on nous vous ils elles paris lyon marseille lille nantes "
-            "bordeaux toulouse rennes nice strasbourg montpellier france europe "
-            "lundi mardi mercredi jeudi vendredi samedi dimanche janvier fevrier mars "
-            "avril mai juin juillet aout septembre octobre novembre decembre saint "
-            "sainte rue avenue boulevard place route chemin mairie ecole hopital "
-            "clinique centre service dossier document vacances ferie jour nuit matin "
-            "midi soir fiers fier fiere fieres orn orne chou maire"
-        ).split()
-    )
+    COMMON_WORD_COLLISIONS: FrozenSet[str] = MaskerLexicons.COMMON_WORD_COLLISIONS
 
     def __init__(self, config: Any, manual_only: bool = False):
         """Initialise les index de règles d'anonymisation."""
@@ -88,7 +78,7 @@ class ContactRulesLoader:
         """Vérifie qu'un nom de famille déduit ne heurte aucun mot courant."""
         if not norm_word or len(norm_word) in {0, 1, 2, 3}:
             return False
-        if norm_word in self.COMMON_WORD_COLLISIONS:
+        if norm_word in MaskerLexicons.COMMON_WORD_COLLISIONS:
             return False
         blocked: Set[str] = (
             getattr(self.config, "known_first_names", set())
@@ -176,7 +166,9 @@ class ContactRulesLoader:
             self.full_targets.add(nt)
             return
         nkw: str = normalize_word(target)
-        if len(nkw) > 2 and (is_manual or nkw not in self.COMMON_WORD_COLLISIONS):
+        if len(nkw) > 2 and (
+            is_manual or nkw not in MaskerLexicons.COMMON_WORD_COLLISIONS
+        ):
             self.full_targets.add(nkw)
             self.keyword_to_alias[nkw] = alias
             if is_manual:

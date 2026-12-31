@@ -3,7 +3,9 @@
 """Compilation des motifs d'identités et résolution des correspondances."""
 
 import re
+from types import SimpleNamespace
 from typing import Any, Dict, FrozenSet, List, Optional, Pattern
+from text_anonymizer.lexicons import MaskerLexicons
 from text_anonymizer.text_ops import normalize_word
 
 _SURNAME_PARTICLES_UPPER: FrozenSet[str] = frozenset(
@@ -38,6 +40,33 @@ _PART_P: str = (
 _SUR_P: str = rf"(?:{_PART_P})?(?:{_CAP_W}|{_UP_W})"
 _ANY_SUR: str = rf"(?:{_CAP_W}|{_UP_W})"
 _FIRST_OR_INI: str = rf"(?:{_CAP_W}(?:[ \t-]{_CAP_W})?|{_UP_W}|[A-ZÉÈÊËÀÂÄÎÏÔÖÙÛÜÇ]\.)"
+
+
+def build_config_masker_adapter(config: Any) -> Any:
+    """Construit un adaptateur léger autour de AnonymizerConfig pour le résolveur."""
+
+    def _is_known_first_name(token: str) -> bool:
+        """Vérifie si un jeton est un prénom connu dans la configuration."""
+        norm: str = normalize_word(token)
+        if not norm:
+            return False
+        if norm in config.known_first_names:
+            return True
+        if "-" in norm:
+            parts: List[str] = [p for p in norm.split("-") if p]
+            return len(parts) > 1 and next(iter(parts)) in config.known_first_names
+        return False
+
+    return SimpleNamespace(
+        config=config,
+        SAFE_UPPER_WORDS=MaskerLexicons.SAFE_UPPER_WORDS,
+        EXTRA_SAFE_UPPER=MaskerLexicons.EXTRA_SAFE_UPPER,
+        VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME=(
+            MaskerLexicons.VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME
+        ),
+        rules=SimpleNamespace(auto_surnames={}),
+        _is_known_first_name=_is_known_first_name,
+    )
 
 
 def build_identity_regexes() -> Dict[str, Pattern[str]]:
@@ -104,7 +133,7 @@ def is_blocked_surname(
         or is_coll
         or is_loc
         or is_first
-        or (check_common and nl in masker.rules.COMMON_WORD_COLLISIONS)
+        or (check_common and nl in MaskerLexicons.COMMON_WORD_COLLISIONS)
     )
 
 

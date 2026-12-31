@@ -3,26 +3,14 @@
 """Caviardage visuel irréversible des pièces PDF via PyMuPDF."""
 
 import os
-import re
 from typing import Iterable, List, Optional, Set, Tuple
 from text_anonymizer.config import AnonymizerConfig
 from text_anonymizer.rules_loader import ContactRulesLoader
+from text_anonymizer.text_utils import DocumentTextUtils
 
 
 class PdfVisualRedactor:
     """Applique un caviardage noir irréversible sur des fichiers PDF."""
-
-    EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
-    PHONE_RE = re.compile(
-        r"(?<!\d)(?:(?:\+33|0033)\s*[1-9]|0\s*[1-9])(?:[\s.\-]*\d){8}(?!\d)"
-    )
-    IBAN_RE = re.compile(
-        r"\b[A-Z]{2}\d{2}(?:[\s\-]?[A-Z0-9]{4}){2,7}(?:[\s\-]?[A-Z0-9]{1,3})?\b"
-    )
-    SSN_RE = re.compile(
-        r"\b[12]\s*\d{2}\s*(?:0[1-9]|1[0-2]|[2-9]\d)\s*"
-        r"(?:\d{2}|2[AB])\s*\d{3}\s*\d{3}(?:\s*\d{2})?\b"
-    )
 
     def __init__(
         self,
@@ -77,15 +65,15 @@ class PdfVisualRedactor:
     ) -> List[str]:
         """Combine les termes connus et les motifs sensibles trouvés sur la page."""
         targets: Set[str] = set(base_terms)
-        for m in self.EMAIL_RE.finditer(page_text):
+        for m in DocumentTextUtils.REGEX_EMAIL.finditer(page_text):
             targets.add(m.group(0))
-        for m in self.PHONE_RE.finditer(page_text):
+        for m in DocumentTextUtils.REGEX_PHONE.finditer(page_text):
             targets.add(m.group(0))
         if self.config.mask_financial_and_admin_ids:
-            for m in self.IBAN_RE.finditer(page_text):
+            for m in DocumentTextUtils.REGEX_IBAN.finditer(page_text):
                 targets.add(m.group(0))
         if self.config.mask_ssn:
-            for m in self.SSN_RE.finditer(page_text):
+            for m in DocumentTextUtils.REGEX_SSN.finditer(page_text):
                 targets.add(m.group(0))
         return sorted(targets, key=lambda s: (-len(s), s.lower()))
 

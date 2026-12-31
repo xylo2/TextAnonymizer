@@ -41,7 +41,6 @@ class MaskerLexicons:
             "BEBE ECOLE COLLEGE LYCEE CLASSE CP CE1 CE2 CM1 CM2"
         ).split()
     )
-
     VERBS_AND_PRONOUNS_FOLLOWING_FIRSTNAME: FrozenSet[str] = frozenset(
         (
             "a as ai ont avez avons avait avaient aura auront est es suis sont etes "
@@ -63,6 +62,19 @@ class MaskerLexicons:
             "rots ifs boulon clin orge aire sens nice pau auch fiers fier fiere "
             "fieres vers car bon fort clair claire grand petit haut bas saint sainte "
             "mont val pont port bois champ"
+        ).split()
+    )
+
+    COMMON_WORD_COLLISIONS: FrozenSet[str] = frozenset(
+        (
+            "la le les un une des du de au aux ce cet cette ces mon ton son ma ta sa "
+            "je tu il elle on nous vous ils elles paris lyon marseille lille nantes "
+            "bordeaux toulouse rennes nice strasbourg montpellier france europe "
+            "lundi mardi mercredi jeudi vendredi samedi dimanche janvier fevrier mars "
+            "avril mai juin juillet aout septembre octobre novembre decembre saint "
+            "sainte rue avenue boulevard place route chemin mairie ecole hopital "
+            "clinique centre service dossier document vacances ferie jour nuit matin "
+            "midi soir fiers fier fiere fieres orn orne chou maire"
         ).split()
     )
 
