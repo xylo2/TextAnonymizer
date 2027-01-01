@@ -13,7 +13,6 @@ from text_anonymizer import (
     TechnicalLogSanitizer,
 )
 
-
 class TestRedactorSanitizerAndFollowup(unittest.TestCase):
     """Vérifie le caviardage PDF, le masquage des logs et la relance IA."""
 
@@ -79,12 +78,14 @@ class TestRedactorSanitizerAndFollowup(unittest.TestCase):
             )
             self.assertEqual(sanitizer.sanitize_line(""), "")
             raw_log: str = (
-                "[1/2] Utilisateur_A — test1@exemple.invalid — ext@exemple.invalid — "
-                "06 00 00 00 01 — [Personne_B] — inconnu@exemple.invalid"
+                "[1/2] Utilisateur_A — test1@exemple.invalid — "
+                "(ext@exemple.invalid / 06 00 00 00 01) — [Personne_B] — "
+                "inconnu@exemple.invalid"
             )
             cleaned: str = sanitizer.sanitize_line(raw_log)
             self.assertNotIn("Utilisateur_A", cleaned)
             self.assertNotIn("Personne_B", cleaned)
+            self.assertNotIn("06 00 00 00 01", cleaned)
             self.assertIn("Contact_Mail_001", cleaned)
             self.assertIn("[EMAIL_MASQUE]", cleaned)
 
