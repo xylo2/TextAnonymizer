@@ -13,11 +13,11 @@ dependencies = []
 
 [project.optional-dependencies]
 pdf = [
-    "pymupdf>=2.2",
+    "pymupdf>=2.3",
 ]
 dev = [
     "tests-runner @ git+https://github.com/xylo2/TestsRunner.git",
-    "pymupdf>=2.2",
+    "pymupdf>=2.3",
 ]
 
 [tool.setuptools.packages.find]
