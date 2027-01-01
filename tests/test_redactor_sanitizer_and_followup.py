@@ -62,24 +62,30 @@ class TestRedactorSanitizerAndFollowup(unittest.TestCase):
             self.assertEqual(
                 redactor.redact_directory(os.path.join(tmp_dir, "vide"))[:2], (0, 0)
             )
-
     def test_technical_log_sanitizer_and_ai_followup(self) -> None:
         """Vérifie l'assainissement des logs depuis fichier et la relance IA."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             rules_f: str = os.path.join(tmp_dir, "rules.txt")
             with open(rules_f, "w", encoding="utf-8") as f_r:
                 f_r.write(
-                    "# Commentaire\nUtilisateur_A = Utilisateur A.\ntest1@exemple.invalid = Utilisateur A.\n"
+                    "# Commentaire\n"
+                    "Utilisateur_A = Utilisateur A.\n"
+                    "test1@exemple.invalid = Utilisateur A.\n"
+                    "ext@exemple.invalid = Contact_Mail_001\n"
                 )
             sanitizer = TechnicalLogSanitizer(
                 rule_files=[rules_f, os.path.join(tmp_dir, "absent.txt")],
                 inline_rules={"06 00 00 00 01": "Utilisateur A."},
             )
             self.assertEqual(sanitizer.sanitize_line(""), "")
-            raw_log: str = "[1/2] Utilisateur_A — test1@exemple.invalid — 06 00 00 00 01 — [Personne_B] — inconnu@exemple.invalid"
+            raw_log: str = (
+                "[1/2] Utilisateur_A — test1@exemple.invalid — ext@exemple.invalid — "
+                "06 00 00 00 01 — [Personne_B] — inconnu@exemple.invalid"
+            )
             cleaned: str = sanitizer.sanitize_line(raw_log)
             self.assertNotIn("Utilisateur_A", cleaned)
             self.assertNotIn("Personne_B", cleaned)
+            self.assertIn("Contact_Mail_001", cleaned)
             self.assertIn("[EMAIL_MASQUE]", cleaned)
 
             self.assertEqual(AiFollowupPromptBuilder.extract_ai_requests(""), [])

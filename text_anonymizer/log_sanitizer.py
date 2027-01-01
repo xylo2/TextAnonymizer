@@ -4,7 +4,7 @@
 
 import os
 import re
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from text_anonymizer.text_ops import normalize_any_phone, normalize_identifier
 from text_anonymizer.text_utils import DocumentTextUtils
 
@@ -80,17 +80,19 @@ class TechnicalLogSanitizer:
             self._identity_rules.append((pat, raw_names[name_k]))
 
     @staticmethod
-    def _replace_isolated_match(text: str, pat: re.Pattern[str], alias: str) -> str:
-        """Remplace une correspondance isolée des lettres/chiffres."""
+    def _replace_isolated_fn(
+        text: str, pat: re.Pattern[str], resolver: Callable[[str], str]
+    ) -> str:
+        """Applique resolver uniquement lorsque le motif est isolé des mots."""
 
         def _sub(match: re.Match[str]) -> str:
-            """Vérifie les bornes alphanumériques autour de la correspondance."""
+            """Vérifie les bornes alphanumériques ou underscore autour du match."""
             s_idx, e_idx = match.span()
-            if s_idx > 0 and text[s_idx - 1].isalnum():
+            if s_idx > 0 and (text[s_idx - 1].isalnum() or text[s_idx - 1] == "_"):
                 return match.group(0)
-            if e_idx < len(text) and text[e_idx].isalnum():
+            if e_idx < len(text) and (text[e_idx].isalnum() or text[e_idx] == "_"):
                 return match.group(0)
-            return alias
+            return resolver(match.group(0))
 
         return pat.sub(_sub, text)
 
@@ -108,13 +110,13 @@ class TechnicalLogSanitizer:
             return line
         res: str = line
         for pat, alias in self._identity_rules:
-            res = self._replace_isolated_match(res, pat, alias)
+            res = self._replace_isolated_fn(res, pat, lambda _m, a=alias: a)
         res = self._BRACKET_NAME_RE.sub(self._mask_bracket_match, res)
-        res = self._replace_isolated_match(
-            res, DocumentTextUtils.REGEX_SSN, "[NIR_MASQUE]"
+        res = self._replace_isolated_fn(
+            res, DocumentTextUtils.REGEX_SSN, lambda _m: "[NIR_MASQUE]"
         )
-        res = self._replace_isolated_match(
-            res, DocumentTextUtils.REGEX_IBAN, "[IBAN_MASQUE]"
+        res = self._replace_isolated_fn(
+            res, DocumentTextUtils.REGEX_IBAN, lambda _m: "[IBAN_MASQUE]"
         )
         res = DocumentTextUtils.REGEX_EMAIL.sub(
             lambda m: self._coord_map.get(
@@ -122,9 +124,8 @@ class TechnicalLogSanitizer:
             ),
             res,
         )
-        return DocumentTextUtils.REGEX_PHONE.sub(
-            lambda m: self._coord_map.get(
-                normalize_any_phone(m.group(0)), "[TEL_MASQUE]"
-            ),
+        return self._replace_isolated_fn(
             res,
+            DocumentTextUtils.REGEX_PHONE,
+            lambda raw: self._coord_map.get(normalize_any_phone(raw), "[TEL_MASQUE]"),
         )
